@@ -41,6 +41,11 @@ func Ensure(dataHome, exe string) error {
 			return err
 		}
 	}
+	// Earlier versions installed a scalable SVG; the theme would keep preferring it to the PNGs.
+	old := filepath.Join(dataHome, "icons", "hicolor", "scalable", "apps", ID+".svg")
+	if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 

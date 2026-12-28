@@ -102,3 +102,27 @@ func TestIconIsTheSourceIcon(t *testing.T) {
 		t.Error("internal/desktop/icons/512.png differs from assets/icon.png: copy it again")
 	}
 }
+
+// The SVG that earlier versions installed would hide the new icons, so it is removed.
+func TestOldScalableIconIsRemoved(t *testing.T) {
+	data := t.TempDir()
+	old := filepath.Join(data, "icons", "hicolor", "scalable", "apps", ID+".svg")
+	os.MkdirAll(filepath.Dir(old), 0o755)
+	os.WriteFile(old, []byte("<svg/>"), 0o644)
+	if err := Ensure(data, "/home/x/ghwow"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("the old svg is still there")
+	}
+}
+
+func TestOldScalableIconThatCannotBeRemovedIsReported(t *testing.T) {
+	data := t.TempDir()
+	old := filepath.Join(data, "icons", "hicolor", "scalable", "apps", ID+".svg")
+	os.MkdirAll(old, 0o755) // a folder with something in it can not be removed as a file
+	os.WriteFile(filepath.Join(old, "x"), []byte("x"), 0o644)
+	if err := Ensure(data, "/home/x/ghwow"); err == nil {
+		t.Error("the failure was hidden")
+	}
+}
