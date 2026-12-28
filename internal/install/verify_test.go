@@ -81,7 +81,7 @@ func TestManifestAndRecordedPathsStayInsideAddonFolders(t *testing.T) {
 	if err != nil || len(m) != 2 || m["A/A.toc"] == "" || m["A/sub/f.lua"] == "" || len(m["A/A.toc"]) != hashLen {
 		t.Fatalf("%v %v", m, err)
 	}
-	for rel, want := range map[string]bool{"A/x.lua": true, "x.lua": false, "../A/x": false, "A//x": false, "A/../x": false, "A\\x": false, "Blizzard./x": false, "": false} {
+	for rel, want := range map[string]bool{"A/x.lua": true, "x.lua": false, "../A/x": false, "A//x": false, "A/../x": false, "A\\x": false, "Blizzard./x": false, "A/x\x1b[2Jy.lua": false, "A/x\ny": false, "": false} {
 		if plainRel(rel) != want {
 			t.Errorf("%q: %v", rel, !want)
 		}

@@ -114,7 +114,7 @@ func plainRel(rel string) bool {
 		return false
 	}
 	for _, p := range parts {
-		if p == "" || p == "." || p == ".." || strings.ContainsAny(p, "\\:\x00") {
+		if p == "" || p == "." || p == ".." || strings.ContainsAny(p, "\\:") || hasControl(p) {
 			return false
 		}
 	}
@@ -144,4 +144,14 @@ func (s *Session) VerifyAddons(addonsDir string, addons []config.Addon) []Verifi
 		out = append(out, Verified{Repo: a.Repo, Modified: d.Modified, Missing: d.Missing, Unknown: !known})
 	}
 	return out
+}
+
+// hasControl says whether a name holds a control character.
+func hasControl(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return true
+		}
+	}
+	return false
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"ghwow/internal/install"
 )
@@ -60,10 +61,10 @@ func (a *App) printVerified(res []install.Verified) int {
 			bad++
 			fmt.Fprintf(a.Out, "  ! %s: %d changed, %d missing\n", r.Repo, len(r.Modified), len(r.Missing))
 			for _, f := range firstN(r.Missing, 3) {
-				fmt.Fprintf(a.Out, "      missing  %s\n", f)
+				fmt.Fprintf(a.Out, "      missing  %s\n", shown(f))
 			}
 			for _, f := range firstN(r.Modified, 3) {
-				fmt.Fprintf(a.Out, "      changed  %s\n", f)
+				fmt.Fprintf(a.Out, "      changed  %s\n", shown(f))
 			}
 		}
 	}
@@ -80,4 +81,15 @@ func firstN(s []string, n int) []string {
 		return append(s[:n:n], fmt.Sprintf("... and %d more", len(s)-n))
 	}
 	return s
+}
+
+// shown is a file name made safe to print: a name from an archive can hold control characters
+// (an escape sequence moves the cursor or rewrites the screen), so such a name is quoted.
+func shown(name string) string {
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return strconv.Quote(name)
+		}
+	}
+	return name
 }

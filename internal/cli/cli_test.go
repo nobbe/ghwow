@@ -306,6 +306,9 @@ func TestVerifyListsAFewFilesAndSaysHowManyMore(t *testing.T) {
 	if got := firstN([]string{"a"}, 3); len(got) != 1 {
 		t.Fatalf("%v", got)
 	}
+	if shown("plain/name.lua") != "plain/name.lua" || shown("a\x1b[2Jb") != `"a\x1b[2Jb"` || shown("a\u0085b") == "a\u0085b" {
+		t.Error("a name with control characters is quoted, a plain one is not")
+	}
 	w := newWorld(t, onePrefixOneClient)
 	if code := w.run("verify", "--no-such-flag"); code == 0 {
 		t.Error("a bad flag")
