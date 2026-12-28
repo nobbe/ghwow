@@ -11,9 +11,7 @@ import (
 
 // Settings are what the window's settings dialog shows and changes.
 type Settings struct {
-	Config string // the config file
-	State  string // the folder of the state
-	Sync   string // where the addon lists are synced to; "" when no sync is set up
+	Sync string // where the addon lists are synced to; "" when no sync is set up
 	// SyncSettings says that the addons' own settings (SavedVariables) are synced too.
 	SyncSettings bool
 	// AutoUpdate says that the window installs the updates it finds when it opens.
@@ -30,8 +28,7 @@ func (s *Service) Settings() (Settings, error) {
 	if sync == "" {
 		sync = root.Sync.Dir
 	}
-	return Settings{Config: s.Paths.Config, State: filepath.Dir(s.Paths.State), Sync: sync,
-		SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: s.loadPrefs().AutoUpdate}, nil
+	return Settings{Sync: sync, SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: s.loadPrefs().AutoUpdate}, nil
 }
 
 // errNoSync is what turning on the sync of settings says when there is no sync.

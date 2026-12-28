@@ -9,7 +9,7 @@ import (
 func TestSettingsAreReadAndChanged(t *testing.T) {
 	e := newEnv(t)
 	st, err := e.s.Settings()
-	if err != nil || st.Sync != "" || st.AutoUpdate || st.Config != e.s.Paths.Config {
+	if err != nil || st.Sync != "" || st.AutoUpdate {
 		t.Fatalf("%+v %v", st, err)
 	}
 	if err := e.s.SetSyncSettings(false); err == nil {
