@@ -206,7 +206,7 @@ func (a *App) settingsSpecs(p *config.Prefix) ([]syncer.Spec, error) {
 		if err != nil {
 			return nil, err
 		}
-		specs = append(specs, syncer.Spec{Prefix: p.Name, Flavor: v.Flavor, WTF: wtfDir(v.AddonsDir), Folders: installedFolders(sess)})
+		specs = append(specs, syncer.Spec{Prefix: p.Name, Flavor: v.Flavor, WTF: wtfDir(v.AddonsDir), Folders: settingsFolders(v.AddonsDir, sess)})
 	}
 	return specs, nil
 }
@@ -261,6 +261,14 @@ func (a *App) printSettings(spec syncer.Spec, res syncer.SettingsResult, opt syn
 // wtfDir is the WTF folder of the client whose AddOns folder this is.
 func wtfDir(addonsDir string) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(addonsDir)), "WTF")
+}
+
+// settingsFolders are the names whose settings files are synced for a client: the addons ghwow put
+// in place and the others in its AddOns folder (the ones not from GitHub), by the names their
+// .toc files give their SavedVariables. A settings file is only written where its addon is.
+func settingsFolders(addonsDir string, sess *install.Session) []string {
+	have := installedFolders(sess)
+	return install.SettingsNames(addonsDir, append(have, install.LocalFolders(addonsDir, have)...))
 }
 
 // installedFolders are the addon folders ghwow has put in place for the client.

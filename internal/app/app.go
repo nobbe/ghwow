@@ -82,6 +82,7 @@ const (
 	Update                   // there is a newer version
 	NotForClient             // the newest version holds nothing for this client
 	Failed                   // the last look or install failed
+	LocalOnly                // a folder ghwow did not install: not on GitHub, or not known to be
 )
 
 // Row is one addon of the list.
@@ -90,6 +91,7 @@ type Row struct {
 	Installed, Latest string // as shown: short commit ids, tags; "-" for not installed
 	Kind              Kind
 	Folders           []string
+	Local             bool // not from GitHub: Repo is the folder's name, which no repository has (they have an owner/)
 	Err               string
 	Details                    // what the installed addon's own .toc says
 	Needs             []string // repos of the list that this addon cannot work without (see fillNeeds)
@@ -114,6 +116,8 @@ func (r Row) Text() string {
 		return "not for this client"
 	case Failed:
 		return "error: " + r.Err
+	case LocalOnly:
+		return "not on GitHub"
 	}
 	return "not checked"
 }
@@ -160,6 +164,20 @@ func rowFromState(a config.Addon, sess *install.Session, addonsDir string) Row {
 	return r
 }
 
+// localRows are the addons in the AddOns folder that ghwow did not install, one per folder.
+func localRows(addonsDir string, sess *install.Session) []Row {
+	var managed []string
+	for _, e := range sess.Entries() {
+		managed = append(managed, e.Folders...)
+	}
+	var rows []Row
+	for _, f := range install.LocalFolders(addonsDir, managed) {
+		d := localDetails(addonsDir, []string{f})
+		rows = append(rows, Row{Repo: f, Mode: "local", Installed: d.Version, Kind: LocalOnly, Local: true, Folders: []string{f}, Details: d})
+	}
+	return rows
+}
+
 // Rows is the addon list of a client as it stands on disk; nothing is asked of GitHub.
 func (s *Service) Rows(key string) ([]Row, error) {
 	t, err := s.target(key)
@@ -171,6 +189,7 @@ func (s *Service) Rows(key string) ([]Row, error) {
 	for i, a := range addons {
 		rows[i] = rowFromState(a, t.sess, t.view.AddonsDir)
 	}
+	rows = append(rows, localRows(t.view.AddonsDir, t.sess)...)
 	fillNeeds(rows, t.view.AddonsDir)
 	return rows, nil
 }
@@ -200,6 +219,7 @@ func (s *Service) Check(ctx context.Context, key string) ([]Row, error) {
 		}()
 	}
 	wg.Wait()
+	rows = append(rows, localRows(t.view.AddonsDir, t.sess)...)
 	fillNeeds(rows, t.view.AddonsDir)
 	return rows, ctx.Err()
 }

@@ -25,7 +25,9 @@ trademark of Blizzard Entertainment.*
   Lutris pre-launch hook), or when the window opens. Both can be turned off.
 - **Sync between computers** through a private GitHub repository (or a folder that Syncthing or
   Nextcloud keeps in step): the addon list, the program's settings, and, if you want, the addons' own
-  settings (`SavedVariables`).
+  settings (`SavedVariables`). That covers addons you installed by hand too: they are listed under
+  *My addons* marked "not on GitHub" (ghwow never updates or removes them), and their settings follow
+  you to the clients that have them.
 - **Remove** an addon from the list and from the disk.
 
 ## Install

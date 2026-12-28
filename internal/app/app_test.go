@@ -668,3 +668,56 @@ func TestFoundIsCalledByItsTitleElseItsRepository(t *testing.T) {
 		t.Fatal(f.Name())
 	}
 }
+
+func TestAddonsNotFromGitHubAreListedAndFlagged(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.s.Update(context.Background(), "p/forever", nil, false); err != nil { // A is installed by ghwow
+		t.Fatal(err)
+	}
+	add := filepath.Join(e.dir, "f")
+	for name, toc := range map[string]string{
+		"Handmade":     "## Title: Handmade\n## Version: 2.1\n## Author: me\n",
+		"HandmadeSub":  "## Title: Sub\n## RequiredDeps: Handmade\n",
+		"Blizzard_Foo": "## Title: Blizzard\n",
+		"NoToc":        "",
+	} {
+		os.MkdirAll(filepath.Join(add, name), 0o755)
+		if toc != "" {
+			os.WriteFile(filepath.Join(add, name, name+".toc"), []byte(toc), 0o644)
+		}
+	}
+	check := func(rows []Row) {
+		t.Helper()
+		var local []Row
+		for _, r := range rows {
+			if r.Local {
+				local = append(local, r)
+			}
+		}
+		if len(rows) != 5 || len(local) != 2 || local[0].Repo != "Handmade" || local[1].Repo != "HandmadeSub" {
+			t.Fatalf("%+v", rows)
+		}
+		h := local[0]
+		if h.Kind != LocalOnly || h.Text() != "not on GitHub" || h.Title != "Handmade" || h.Installed != "2.1" || h.Mode != "local" || h.Folders[0] != "Handmade" {
+			t.Errorf("%+v", h)
+		}
+		if len(local[1].Needs) != 1 || local[1].Needs[0] != "Handmade" {
+			t.Errorf("a sub-addon is grouped under what it needs: %+v", local[1])
+		}
+	}
+	rows, err := e.s.Rows("p/forever")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(rows)
+	rows, err = e.s.Check(context.Background(), "p/forever")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(rows)
+	for _, r := range rows { // what ghwow installed is not one of them
+		if r.Repo == "o/a" && r.Local {
+			t.Error("o/a is from GitHub")
+		}
+	}
+}

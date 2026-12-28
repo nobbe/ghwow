@@ -59,8 +59,20 @@ func (a *App) cmdList(ctx context.Context, args []string) error {
 			}
 			fmt.Fprintf(a.Out, "  %-40s %-8s %-12s %s\n", ad.Repo, ad.Mode, install.Short(e.Version), what)
 		}
+		a.listLocal(v.AddonsDir, sess)
 	}
 	return nil
+}
+
+// listLocal says which folders of the AddOns folder are not from GitHub.
+func (a *App) listLocal(addonsDir string, sess *install.Session) {
+	var have []string
+	for _, e := range sess.Entries() {
+		have = append(have, e.Folders...)
+	}
+	if local := install.LocalFolders(addonsDir, have); len(local) > 0 {
+		fmt.Fprintf(a.Out, "not from GitHub (ghwow leaves them alone, but keeps their settings in step): %s\n", strings.Join(local, ", "))
+	}
 }
 
 func or(s, fallback string) string {

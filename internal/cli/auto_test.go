@@ -216,3 +216,26 @@ func TestPrelaunchReleasesOnlyAlsoHoldsBackBranchAddonsFromTheList(t *testing.T)
 		t.Fatal("a normal prelaunch takes it")
 	}
 }
+
+func TestSettingsOfAddonsNotFromGitHubTravelToClientsThatHaveThem(t *testing.T) {
+	a, b, _ := syncedPair(t)
+	for _, w := range []*world{a, b} { // installed by hand, on both
+		os.MkdirAll(filepath.Join(w.forever, "Handmade"), 0o755)
+		os.WriteFile(filepath.Join(w.forever, "Handmade", "Handmade.toc"), []byte("## Title: H\n## SavedVariables: HandmadeDB\n"), 0o644)
+	}
+	os.MkdirAll(filepath.Join(a.forever, "OnlyHere"), 0o755) // on a only
+	os.WriteFile(filepath.Join(a.forever, "OnlyHere", "OnlyHere.toc"), []byte("## Title: O\n"), 0o644)
+	os.WriteFile(a.svFile("HandmadeDB.lua"), []byte("HandmadeDB = {1}\n"), 0o644)
+	os.WriteFile(a.svFile("OnlyHere.lua"), []byte("OnlyHere = {2}\n"), 0o644)
+	a.must("postexit")
+	b.must("prelaunch")
+	if got := read(t, b.svFile("HandmadeDB.lua")); got != "HandmadeDB = {1}\n" {
+		t.Fatalf("settings by the name the .toc gives: %q", got)
+	}
+	if b.exists(b.svFile("OnlyHere.lua")) {
+		t.Fatal("an addon that is not installed here gets no settings")
+	}
+	a.must("list")
+	contains(t, a.out.String(), "not from GitHub", "Handmade", "OnlyHere")
+	lacks(t, a.out.String(), "Blizzard")
+}

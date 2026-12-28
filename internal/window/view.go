@@ -143,7 +143,7 @@ func (w *window) set(rows []app.Row, msg string, good bool) {
 func (w *window) askStars() {
 	var missing []string
 	for _, r := range w.rows {
-		if _, ok := w.stars[r.Repo]; !ok {
+		if _, ok := w.stars[r.Repo]; !ok && !r.Local {
 			missing = append(missing, r.Repo)
 		}
 	}
@@ -227,6 +227,15 @@ func (w *window) checkRun(install bool) {
 func countUpdates(rows []app.Row) (n int) {
 	for _, r := range rows {
 		if r.Kind == app.Update {
+			n++
+		}
+	}
+	return n
+}
+
+func countLocal(rows []app.Row) (n int) {
+	for _, r := range rows {
+		if r.Local {
 			n++
 		}
 	}
@@ -332,6 +341,9 @@ func (w *window) content() ui.View {
 	}
 	n := w.updates()
 	subtitle := fmt.Sprintf("%d addons", len(w.rows))
+	if l := countLocal(w.rows); l > 0 {
+		subtitle = fmt.Sprintf("%d addons (%d not from GitHub)", len(w.rows), l)
+	}
 	if n > 0 {
 		subtitle += fmt.Sprintf("  -  %d update(s) available", n)
 	}
@@ -470,7 +482,11 @@ func (w *window) rowEntry(r app.Row) entry {
 		}
 	}
 	e.needs = strings.Join(needs, ", ")
-	e.action = w.removeButton(r)
+	if r.Local {
+		e.extra = append(e.extra, "Not from GitHub, so ghwow cannot update or remove it. Its settings are still kept in step between your clients that have it.")
+	} else {
+		e.action = w.removeButton(r)
+	}
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {
 		e.extra = append(e.extra, "Installed as "+f)
@@ -484,7 +500,7 @@ func (w *window) rowEntry(r app.Row) entry {
 // rowStars is the star column of an installed addon: a dash until GitHub has said.
 func (w *window) rowStars(r app.Row) ui.View {
 	s, ok := w.stars[r.Repo]
-	if !ok {
+	if !ok || r.Local {
 		return cell("-", modern.MutedText)
 	}
 	return w.starButton(s.Count, s.Starred, func() { w.starRow(r, s) })

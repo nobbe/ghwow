@@ -1,0 +1,59 @@
+package install
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func mkAddon(t *testing.T, dir, name, toc string) {
+	t.Helper()
+	d := filepath.Join(dir, name)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if toc != "" {
+		if err := os.WriteFile(filepath.Join(d, name+".toc"), []byte(toc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestLocalFoldersAreWhatGhwowDidNotInstall(t *testing.T) {
+	dir := t.TempDir()
+	mkAddon(t, dir, "Mine", "## Title: x\n")
+	mkAddon(t, dir, "Managed", "## Title: y\n")
+	mkAddon(t, dir, "Blizzard_Foo", "## Title: z\n")
+	mkAddon(t, dir, "NoToc", "")
+	mkAddon(t, dir, ".hidden", "## Title: h\n")
+	mkAddon(t, dir, "Another", "## Title: a\n")
+	os.WriteFile(filepath.Join(dir, "README.txt"), []byte("x"), 0o644)
+	real := filepath.Join(t.TempDir(), "Linked")
+	mkAddon(t, filepath.Dir(real), "Linked", "## Title: l\n")
+	if err := os.Symlink(real, filepath.Join(dir, "Linked")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, "Dangling"))
+	got := LocalFolders(dir, []string{"managed"}) // case does not matter
+	if want := []string{"Another", "Linked", "Mine"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if LocalFolders(filepath.Join(dir, "nothing"), nil) != nil {
+		t.Error("a missing AddOns folder has no addons")
+	}
+}
+
+func TestSettingsNamesFollowTheToc(t *testing.T) {
+	dir := t.TempDir()
+	mkAddon(t, dir, "Details", "## SavedVariables: _detalhes_global, Other\n## SavedVariablesPerCharacter: _detalhes_database\n")
+	mkAddon(t, dir, "Plain", "## Title: p\n")
+	os.WriteFile(filepath.Join(dir, "Plain", "notes.txt"), []byte("x"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "Plain", "sub.toc"), 0o755) // a folder named like a .toc is not one
+	os.WriteFile(filepath.Join(dir, "Details", "Locked.toc"), nil, 0o000)
+	got := SettingsNames(dir, []string{"Details", "Plain", "Gone", "../x", "", "Details"})
+	want := []string{"Details", "Gone", "Other", "Plain", "_detalhes_database", "_detalhes_global"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
