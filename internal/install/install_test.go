@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -290,5 +291,44 @@ func TestCheck(t *testing.T) {
 	e.sess.put("o/r", state.Entry{Version: "v2", Incompatible: "v3", Mode: "release"})
 	if st, _ = e.inst.Check(context.Background(), e.sess, config.Addon{Repo: "o/r", Mode: "release"}); !st.UpToDate() {
 		t.Fatalf("a version known not to fit counts as up to date: %+v", st)
+	}
+}
+
+func TestInstallWontReplaceAFolderThatIsNotItsOwnUnlessToldTo(t *testing.T) {
+	f := mainFake()
+	f.tarballs["o/r"] = tarGz(t,
+		entry{Name: "o-r-c51fa88/"},
+		entry{Name: "o-r-c51fa88/Good/Good.toc", Body: "## Interface: 16001\n"},
+		entry{Name: "o-r-c51fa88/Lib/Lib.toc", Body: "## Interface: 16001\n"},
+	)
+	e := newEnv(t, f)
+	hand := filepath.Join(e.target.AddonsDir, "Lib")
+	os.MkdirAll(hand, 0o755)
+	os.WriteFile(filepath.Join(hand, "mine.lua"), []byte("mine"), 0o644)
+	entry := config.Addon{Repo: "o/r", Mode: "main"}
+
+	_, err := e.install(entry, false)
+	var ce *ConflictError
+	if !errors.As(err, &ce) || strings.Join(ce.Folders, ",") != "Lib" || !strings.Contains(err.Error(), "would replace Lib") {
+		t.Fatalf("%v", err)
+	}
+	if exists(filepath.Join(e.target.AddonsDir, "Good")) || readFile(t, filepath.Join(hand, "mine.lua")) != "mine" {
+		t.Fatal("nothing is installed or changed when one folder clashes")
+	}
+	if _, ok := e.sess.Get("o/r"); ok {
+		t.Fatal("it is not on record")
+	}
+
+	e.target.Overwrite = true
+	if _, err := e.install(entry, false); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(hand, "mine.lua")) || !exists(filepath.Join(e.target.AddonsDir, "Good", "Good.toc")) {
+		t.Fatal("replaced when told to")
+	}
+	// the folders are its own now
+	e.target.Overwrite = false
+	if res, err := e.install(entry, true); err != nil || res.Outcome != Updated {
+		t.Fatalf("%+v %v", res, err)
 	}
 }

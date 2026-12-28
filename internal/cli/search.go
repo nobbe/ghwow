@@ -243,7 +243,7 @@ func (a *App) installPicks(ctx context.Context, root *config.Root, views []clien
 		fmt.Fprintf(a.Out, "installing #%d %s\n", n, clean(i.Repo))
 		entry, err := i.Entry()
 		if err == nil {
-			err = a.installNew(ctx, entry, refs)
+			err = a.installNew(ctx, entry, refs, false)
 		}
 		if err != nil {
 			fmt.Fprintf(a.Err, "  %s: %v\n", i.Repo, err)

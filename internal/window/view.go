@@ -63,6 +63,7 @@ type window struct {
 
 	prog         progressState // how far the work in hand has come
 	removing     *app.Row      // the addon the remove dialog asks about
+	replacing    *replacing    // the addon the replace dialog asks about
 	settings     app.Settings  // what the settings dialog shows
 	settingsOpen bool
 	settingsErr  string
@@ -428,7 +429,8 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(760, 420).Center(true).
 			OnDestroy(func() { a.Quit() }).
 			Content(ui.Overlay(w.content(), ui.OverlayItem(w.settingsDialog()).Fill(true).Modal(true),
-				ui.OverlayItem(w.removeDialog()).Fill(true).Modal(true)))
+				ui.OverlayItem(w.removeDialog()).Fill(true).Modal(true),
+				ui.OverlayItem(w.replaceDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
 }

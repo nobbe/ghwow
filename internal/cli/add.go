@@ -30,13 +30,14 @@ func (a *App) cmdAdd(ctx context.Context, args []string) error {
 	var c common
 	var mode, branch, asset string
 	var subdirs stringList
-	var allModules bool
+	var allModules, overwrite bool
 	fs := a.newFlags("add")
 	c.register(fs)
 	fs.StringVar(&mode, "mode", "release", `"release" (the newest release zip) or "main" (the newest commit)`)
 	fs.StringVar(&branch, "branch", "", "branch for main mode (default: the repo's default)")
 	fs.Var(&subdirs, "subdir", "addon folder inside the repo (repeatable)")
 	fs.StringVar(&asset, "asset", "", "regex to choose the release zip")
+	fs.BoolVar(&overwrite, "overwrite", false, "replace folders that are in AddOns already without being ghwow's (put there by hand)")
 	fs.BoolVar(&allModules, "all-modules", false, "install every folder, also those for other clients")
 	words, err := parse(fs, args)
 	if err != nil {
@@ -66,7 +67,7 @@ func (a *App) cmdAdd(ctx context.Context, args []string) error {
 			return fmt.Errorf("%s already added", repo)
 		}
 	}
-	if err := a.installNew(ctx, entry, refs); err != nil {
+	if err := a.installNew(ctx, entry, refs, overwrite); err != nil {
 		return err
 	}
 	p.Addons = append(p.Addons, entry)
@@ -92,7 +93,7 @@ func newEntry(repo, mode, branch, asset string, subdirs []string, allModules boo
 
 // installNew installs a new addon in the chosen clients. It is an error only if it went in
 // nowhere; the clients it did not fit are reported and left out.
-func (a *App) installNew(ctx context.Context, entry config.Addon, refs []config.ClientRef) error {
+func (a *App) installNew(ctx context.Context, entry config.Addon, refs []config.ClientRef, overwrite bool) error {
 	inst := install.New(a.Source)
 	var problems []string
 	ok := 0
@@ -107,7 +108,7 @@ func (a *App) installNew(ctx context.Context, entry config.Addon, refs []config.
 		if err != nil {
 			return err
 		}
-		res, err := inst.Install(ctx, sess, entry, install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor}, false)
+		res, err := inst.Install(ctx, sess, entry, install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor, Overwrite: overwrite}, false)
 		var ie *install.IncompatibleError
 		switch {
 		case asIncompatible(err, &ie):

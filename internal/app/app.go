@@ -293,9 +293,12 @@ func (s *Service) Update(ctx context.Context, key string, repos []string, force 
 		}
 		res, err := inst.Install(ctx, t.sess, a, tg, force)
 		var ie *install.IncompatibleError
+		var ce *install.ConflictError
 		switch {
 		case errors.As(err, &ie):
 			rep.NotForClient = append(rep.NotForClient, a.Repo)
+		case errors.As(err, &ce):
+			rep.Failed = append(rep.Failed, fmt.Sprintf("%s: would replace %s, which ghwow did not install (remove those folders, or use `ghwow update --overwrite`)", a.Repo, strings.Join(ce.Folders, ", ")))
 		case err != nil:
 			first, _, _ := strings.Cut(err.Error(), "\n")
 			rep.Failed = append(rep.Failed, a.Repo+": "+first)

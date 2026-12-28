@@ -58,7 +58,7 @@ func TestSyncPushesAndPullsAnAddonList(t *testing.T) {
 	contains(t, w.out.String(), "nothing to push")
 
 	// another machine added an addon: it arrives here, installed in every client of the prefix
-	w.src.release["o/new"] = w.src.release["o/rel-addon"]
+	w.src.release["o/new"] = w.src.release["o/rel-addon"] // Rel is not installed in this test
 	list := strings.Replace(w.remoteList(), `"addons": [`, `"addons": [{"repo": "o/new", "mode": "release"},`, 1)
 	os.WriteFile(filepath.Join(w.dir, "remote", "p1.json"), []byte(list), 0o644)
 	w.must("sync", "status", "--prefix", "p1")
@@ -152,7 +152,7 @@ func TestSyncThroughGitHubAndSaveFailure(t *testing.T) {
 	// a config that cannot be saved after a pull
 	w.src.putErr = nil
 	w.src.files = map[string]github.File{"p1.json": {Data: []byte(`{"format":1,"addons":[{"repo":"o/other","mode":"release"}]}`), SHA: "x"}}
-	w.src.release["o/other"] = w.src.release["o/rel-addon"]
+	w.offer(t, "o/other")
 	if os.Geteuid() != 0 {
 		os.Chmod(w.dir, 0o500)
 		defer os.Chmod(w.dir, 0o755)

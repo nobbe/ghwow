@@ -271,3 +271,13 @@ func lockFile(t *testing.T, f *os.File) {
 		t.Fatal(err)
 	}
 }
+
+// offer makes repo a release of its own, with a folder of its own (not Rel's: two addons that bring
+// the same folder are a conflict).
+func (w *world) offer(t *testing.T, repo string) {
+	t.Helper()
+	name := strings.Title(strings.TrimPrefix(repo, "o/"))
+	id := int64(1000 + len(w.src.assets))
+	w.src.release[repo] = github.Release{TagName: "v1", Assets: []github.Asset{{ID: id, Name: name + ".zip"}}}
+	w.src.assets[id] = zipFiles(t, map[string]string{name + "/" + name + ".toc": toc})
+}

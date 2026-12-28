@@ -9,7 +9,7 @@ import (
 
 func TestAddInstallsInTheChosenClientAndSavesTheList(t *testing.T) {
 	w := newWorld(t, twoPrefixes)
-	w.src.release["o/new"] = w.src.release["o/rel-addon"]
+	w.src.release["o/new"] = w.src.release["o/rel-addon"] // Rel is not installed yet here, so no clash
 	w.must("add", "https://github.com/o/new.git", "--prefix", "p1", "--client", "forever", "--subdir", "Rel", "--all-modules")
 	contains(t, w.out.String(), "o/new: - -> v2")
 	if !w.exists(w.forever+"/Rel") || w.exists(w.classic) {
@@ -84,7 +84,7 @@ interface = 16001
 name = "broken"
 addons_dir = "@CLASSIC@"
 `)
-	w.src.release["o/new"] = w.src.release["o/rel-addon"]
+	w.offer(t, "o/new")
 	w.must("add", "o/new", "--all")
 	contains(t, w.errW.String(), "p1/broken: skipped")
 }
@@ -181,5 +181,57 @@ func TestInitCannotWrite(t *testing.T) {
 	os.WriteFile(filepath.Join(w.dir, "file"), nil, 0o644)
 	if code := w.run("init", "--dir", w.forever); code != 1 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestAFolderThatIsNotGhwowsIsNotReplacedWithoutAsking(t *testing.T) {
+	w := newWorld(t, twoPrefixes)
+	w.offer(t, "o/new")
+	hand := filepath.Join(w.forever, "New")
+	os.MkdirAll(hand, 0o755)
+	os.WriteFile(filepath.Join(hand, "mine.lua"), []byte("mine"), 0o644)
+
+	if code := w.run("add", "o/new", "--prefix", "p1", "--client", "forever"); code == 0 {
+		t.Fatal("an addon that brings a folder somebody put there was installed")
+	}
+	contains(t, w.errW.String(), "would replace New", "did not install", "--overwrite")
+	if b, err := os.ReadFile(filepath.Join(hand, "mine.lua")); err != nil || string(b) != "mine" {
+		t.Fatal("the folder was touched")
+	}
+	for _, a := range w.config().Prefixes[0].Addons {
+		if a.Repo == "o/new" {
+			t.Fatal("it was put on the list although it was not installed")
+		}
+	}
+
+	w.must("add", "o/new", "--prefix", "p1", "--client", "forever", "--overwrite")
+	if w.exists(filepath.Join(hand, "mine.lua")) || !w.exists(filepath.Join(hand, "New.toc")) {
+		t.Fatal("--overwrite replaces it")
+	}
+	// it is ghwow's now: an update needs no overwrite
+	w.src.release["o/new"] = github.Release{TagName: "v2", Assets: w.src.release["o/new"].Assets}
+	w.must("update", "o/new", "--prefix", "p1", "--client", "forever")
+	contains(t, w.out.String(), "1 updated")
+}
+
+func TestUpdateWontReplaceAFolderOfSomeoneElseEither(t *testing.T) {
+	w := newWorld(t, twoPrefixes)
+	w.must("update", "--prefix", "p1", "--client", "forever")
+	os.RemoveAll(filepath.Join(w.forever, "Rel")) // gone, and ghwow's record says it was its own
+	w.must("update", "--force", "--prefix", "p1", "--client", "forever")
+	if !w.exists(filepath.Join(w.forever, "Rel")) {
+		t.Fatal("an own folder is put back")
+	}
+	// the state forgets the folders; someone put a folder there by hand
+	w.offer(t, "o/other2")
+	os.MkdirAll(filepath.Join(w.forever, "Other2"), 0o755)
+	w.must("add", "o/other2", "--prefix", "p1", "--client", "forever", "--overwrite")
+	w.must("remove", "o/other2", "--prefix", "p1", "--all")
+	os.MkdirAll(filepath.Join(w.forever, "Other2"), 0o755)
+	if code := w.run("add", "o/other2", "--prefix", "p1", "--client", "forever"); code == 0 {
+		t.Fatal("a folder made again by hand after a remove is somebody's")
+	}
+	if code := w.run("update", "--overwrite", "--prefix", "p1", "--client", "forever"); code != 0 {
+		t.Fatalf("update --overwrite: %d %s", code, w.errW)
 	}
 }

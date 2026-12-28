@@ -4,6 +4,7 @@ package window
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -137,10 +138,17 @@ func (w *window) foundMessage() string {
 	return msg
 }
 
-// addFound installs a result and puts it on the list.
-func (w *window) addFound(f app.Found) {
+// addFound installs a result and puts it on the list. If it would replace folders that ghwow did
+// not put there, nothing is done until the replace dialog has been answered.
+func (w *window) addFound(f app.Found) { w.addFoundAs(f, false) }
+
+func (w *window) addFoundAs(f app.Found, overwrite bool) {
 	w.task("Installing "+f.Name(), func(ctx context.Context, key string) (func(), string, bool, error) {
-		if err := w.svc.AddFound(ctx, key, f.Info); err != nil {
+		if err := w.svc.AddFound(ctx, key, f.Info, overwrite); err != nil {
+			var ce *app.ConflictError
+			if errors.As(err, &ce) {
+				return func() { w.replacing = &replacing{found: f, folders: ce.Folders}; w.app.RequestUpdate() }, "", false, nil
+			}
 			return nil, "", false, err
 		}
 		rows, err := w.svc.Rows(key)

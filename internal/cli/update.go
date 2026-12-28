@@ -11,10 +11,11 @@ import (
 
 func (a *App) cmdUpdate(ctx context.Context, args []string) error {
 	var c common
-	var force bool
+	var force, overwrite bool
 	fs := a.newFlags("update")
 	c.register(fs)
 	fs.BoolVar(&force, "force", false, "reinstall even if up to date")
+	fs.BoolVar(&overwrite, "overwrite", false, "replace folders that are in AddOns already without being ghwow's (put there by hand)")
 	words, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -34,7 +35,7 @@ func (a *App) cmdUpdate(ctx context.Context, args []string) error {
 			failed++
 			continue
 		}
-		n, f, err := a.updateView(ctx, v, words, force, len(views) > 1)
+		n, f, err := a.updateView(ctx, v, words, len(views) > 1, install.Options{Force: force, Overwrite: overwrite})
 		if err != nil {
 			return err
 		}
@@ -49,7 +50,7 @@ func (a *App) cmdUpdate(ctx context.Context, args []string) error {
 
 // updateView installs what is new in one client. It returns how many addons were changed and how
 // many failed; a failure of one addon does not stop the others.
-func (a *App) updateView(ctx context.Context, v client.View, names []string, force, several bool) (changed, failed int, err error) {
+func (a *App) updateView(ctx context.Context, v client.View, names []string, several bool, opt install.Options) (changed, failed int, err error) {
 	addons, err := selectAddons(v.Ref.Prefix, names)
 	if err != nil {
 		return 0, 0, err
@@ -59,10 +60,10 @@ func (a *App) updateView(ctx context.Context, v client.View, names []string, for
 		return 0, 0, err
 	}
 	inst := install.New(a.Source)
-	t := install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor}
+	t := install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor, Overwrite: opt.Overwrite}
 	lab := label(v.Ref.Prefix.Name, v.Ref.Client.Name, several)
 	for _, ad := range addons {
-		res, err := inst.Install(ctx, sess, ad, t, force)
+		res, err := inst.Install(ctx, sess, ad, t, opt.Force)
 		var ie *install.IncompatibleError
 		switch {
 		case errors.As(err, &ie):

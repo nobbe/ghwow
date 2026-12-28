@@ -68,8 +68,8 @@ func TestHooksSyncTheProgramSettingsToo(t *testing.T) {
 
 func TestPrelaunchLeavesTheAddonsAloneWhenTheSettingIsOff(t *testing.T) {
 	a, b, remote := syncedPair(t)
-	a.src.release["o/new"] = a.src.release["o/rel-addon"]
-	b.src.release["o/new"] = b.src.release["o/rel-addon"]
+	a.offer(t, "o/new")
+	b.offer(t, "o/new")
 	a.must("add", "o/new")
 	a.must("postexit")
 	os.WriteFile(a.svFile("Main.lua"), []byte("Main = {7}\n"), 0o644)
@@ -80,8 +80,8 @@ func TestPrelaunchLeavesTheAddonsAloneWhenTheSettingIsOff(t *testing.T) {
 	if got := prefs.Load(b.prefsPath()); !got.SkipLaunchUpdate || !got.AutoUpdate {
 		t.Fatalf("the settings came down: %+v", got)
 	}
-	a.src.release["o/later"] = a.src.release["o/rel-addon"]
-	b.src.release["o/later"] = b.src.release["o/rel-addon"]
+	a.offer(t, "o/later")
+	b.offer(t, "o/later")
 	a.must("add", "o/later")
 	a.must("postexit")
 	b.must("prelaunch")

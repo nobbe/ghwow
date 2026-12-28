@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"ghwow/internal/config"
 	"ghwow/internal/github"
@@ -35,7 +37,13 @@ type Target struct {
 	AddonsDir string
 	Interface int    // the client's TOC number
 	Flavor    string // "forever", "classic_era" ...
+	// Overwrite lets the install replace folders that are in the AddOns folder already without
+	// being this addon's own: put there by hand, or by another addon. Without it that is an error.
+	Overwrite bool
 }
+
+// Options are what a person can ask of an install.
+type Options struct{ Force, Overwrite bool }
 
 // Status is where one addon stands.
 type Status struct {
@@ -133,6 +141,9 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err != nil {
 		return Result{}, err
 	}
+	if clash := s.conflicts(t.AddonsDir, entry.Repo, found); len(clash) > 0 && !t.Overwrite {
+		return Result{}, &ConflictError{Repo: entry.Repo, Folders: clash}
+	}
 	progress.Report(ctx, "Installing", 0, 0)
 	if err := InstallFolders(t.AddonsDir, found); err != nil {
 		return Result{}, err
@@ -143,6 +154,39 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	}
 	err = s.put(entry.Repo, state.Entry{Version: st.Latest, Folders: res.Folders, Mode: entry.Mode})
 	return res, err
+}
+
+// ConflictError means the addon brings folders that are in the AddOns folder already, and that
+// ghwow did not put there for this addon. Nothing has been changed.
+type ConflictError struct {
+	Repo    string
+	Folders []string
+}
+
+func (e *ConflictError) Error() string {
+	return fmt.Sprintf("%s would replace %s, which ghwow did not install for it (put there by hand or by another addon); use --overwrite to replace them, or remove them first",
+		e.Repo, strings.Join(e.Folders, ", "))
+}
+
+// conflicts are the folders of found that exist in addonsDir without being the repo's own from an
+// earlier install, in name order.
+func (s *Session) conflicts(addonsDir, repo string, found []Folder) []string {
+	cur, _ := s.Get(repo)
+	own := map[string]bool{}
+	for _, f := range cur.Folders {
+		own[f] = true
+	}
+	var out []string
+	for _, f := range found {
+		if own[f.Name] {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(addonsDir, f.Name)); err == nil {
+			out = append(out, f.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // stage downloads the newest version into tmp and picks the addon folders to install. If none of

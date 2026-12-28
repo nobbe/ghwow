@@ -49,8 +49,8 @@ func TestPostexitSendsUpAndPrelaunchBringsDown(t *testing.T) {
 
 func TestPrelaunchInstallsAddonsAddedOnTheOtherMachine(t *testing.T) {
 	a, b, remote := syncedPair(t)
-	a.src.release["o/new"] = a.src.release["o/rel-addon"]
-	b.src.release["o/new"] = b.src.release["o/rel-addon"]
+	a.offer(t, "o/new")
+	b.offer(t, "o/new")
 	a.must("add", "o/new")
 	a.must("postexit")
 	var shown []string
@@ -199,7 +199,7 @@ func TestPrelaunchReleasesOnlyAlsoHoldsBackBranchAddonsFromTheList(t *testing.T)
 	}
 	os.WriteFile(list, data, 0o644)
 	b.src.sha["o/branchy"] = b.src.sha["o/main-addon"]
-	b.src.tarballs["o/branchy"] = b.src.tarballs["o/main-addon"]
+	b.src.tarballs["o/branchy"] = tarOf(t, map[string]string{"Branchy/Branchy.toc": "## Interface: 16001\n"})
 	b.must("prelaunch", "--releases-only")
 	for _, ad := range b.config().Prefixes[0].Addons {
 		if ad.Repo == "o/branchy" {

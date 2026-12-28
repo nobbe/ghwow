@@ -175,7 +175,7 @@ func (ap *prefixApplier) refs() []config.ClientRef {
 }
 
 func (ap *prefixApplier) Install(ctx context.Context, e config.Addon) error {
-	return ap.a.installNew(ctx, e, ap.refs())
+	return ap.a.installNew(ctx, e, ap.refs(), false)
 }
 
 func (ap *prefixApplier) Uninstall(_ context.Context, e config.Addon) error {
