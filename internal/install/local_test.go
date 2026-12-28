@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -51,8 +52,9 @@ func TestSettingsNamesFollowTheToc(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "Plain", "notes.txt"), []byte("x"), 0o644)
 	os.MkdirAll(filepath.Join(dir, "Plain", "sub.toc"), 0o755) // a folder named like a .toc is not one
 	os.WriteFile(filepath.Join(dir, "Details", "Locked.toc"), nil, 0o000)
-	got := SettingsNames(dir, []string{"Details", "Plain", "Gone", "../x", "", "Details"})
-	want := []string{"Details", "Gone", "Other", "Plain", "_detalhes_database", "_detalhes_global"}
+	mkAddon(t, dir, "Evil", "## SavedVariables: ../../../etc/passwd, a/b, ..x, ok_name, "+strings.Repeat("x", 200)+"\n")
+	got := SettingsNames(dir, []string{"Details", "Plain", "Gone", "../x", "", "Details", "Evil"})
+	want := []string{"Details", "Evil", "Gone", "Other", "Plain", "_detalhes_database", "_detalhes_global", "ok_name"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

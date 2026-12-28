@@ -3,9 +3,14 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+// safeName is what a settings name from a .toc may look like: a Lua variable name, in practice.
+// The .toc can come from a repository nobody has vetted, and the name becomes a file name.
+var safeName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\- ]{0,127}$`)
 
 // LocalFolders are the addon folders of an AddOns folder that ghwow did not put there: folders with
 // a .toc file of their own, without Blizzard's (Blizzard_*) and without those in managed (compared
@@ -53,7 +58,9 @@ func SettingsNames(addonsDir string, folders []string) []string {
 		}
 		add(f)
 		for _, n := range declaredSettings(filepath.Join(addonsDir, f)) {
-			add(n)
+			if n = strings.TrimSpace(n); safeName.MatchString(n) && !strings.Contains(n, "..") {
+				add(n)
+			}
 		}
 	}
 	sort.Strings(out)

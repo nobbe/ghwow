@@ -62,6 +62,9 @@ func (s Spec) wanted(name string) bool {
 
 // readSV reads one settings file if it is there and fit to sync.
 func readSV(path, key string) (file, bool, error) {
+	if !ValidPath(key) {
+		return file{}, false, nil // not a name we would accept back: it never reaches the disk
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return file{}, false, nil

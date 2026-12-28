@@ -371,3 +371,14 @@ func TestInstallBackupFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadSVNeverReadsAFileForAnInvalidName(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.lua")
+	os.WriteFile(p, []byte("X = 1\n"), 0o644)
+	if _, ok, err := readSV(p, "account/../../x.lua"); ok || err != nil {
+		t.Errorf("an invalid name is skipped quietly: %v %v", ok, err)
+	}
+	if _, ok, err := readSV(p, "account/x.lua"); !ok || err != nil {
+		t.Errorf("a valid name is read: %v %v", ok, err)
+	}
+}
