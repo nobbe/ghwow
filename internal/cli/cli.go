@@ -36,6 +36,8 @@ type App struct {
 	Access func(ctx context.Context) string
 	// GUI opens the window and returns when it is closed; nil in a program built without one.
 	GUI func(ctx context.Context, args []string) error
+	// Procs lists the programs that run, for `watch`; nil means this system cannot be watched.
+	Procs func() ([]string, error)
 	// HasDisplay says whether a window can be shown (not so over ssh); nil means no.
 	HasDisplay func() bool
 	Version    string
@@ -66,6 +68,8 @@ const usageText = `usage: ghwow [command] [options]
 
 commands:
   list                    show the configured addons of each client
+  watch                   bring the addons up to date when Battle.net starts and send the settings up when the
+                          game closes (the window does this too while it is open)
   gui                     the window (what ghwow does when started without a command, if it can show one)
   check [names]           show what is new, change nothing (the default without a window)
   update [names]          update all (or the named) addons
@@ -117,6 +121,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdPostexit(ctx, rest)
 	case "prelaunch":
 		err = a.cmdPrelaunch(ctx, rest)
+	case "watch":
+		err = a.cmdWatch(ctx, rest)
 	case "gui":
 		err = a.cmdGUI(ctx, rest)
 	case "version", "--version", "-V":

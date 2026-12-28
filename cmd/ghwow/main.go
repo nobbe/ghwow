@@ -20,6 +20,7 @@ import (
 	"ghwow/internal/config"
 	"ghwow/internal/github"
 	"ghwow/internal/lutris"
+	"ghwow/internal/watch"
 )
 
 // version is set at build time: -ldflags "-X main.version=...".
@@ -45,7 +46,8 @@ func hookExe(home string) string {
 // wowRunning says whether the game is running. Under Wine its command line starts with a Windows
 // path, like C:\...\Wow.exe.
 func wowRunning() bool {
-	return exec.Command("pgrep", "-f", `^[A-Za-z]:\\.*\\[Ww]ow[A-Za-z0-9]*\.exe`).Run() == nil
+	programs, err := watch.Snapshot()
+	return err == nil && watch.AnyGame(programs)
 }
 
 // hasDisplay says whether a window can be opened: on Linux when a display server is there (not over
@@ -77,12 +79,12 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	gh := &github.GhToken{}
 	login := &github.Login{Path: filepath.Join(filepath.Dir(paths.State), "auth.json")}
 	src := github.New(github.Chain(github.EnvToken{}, gh, login))
-	return &cli.App{
+	a := &cli.App{
 		Out: out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},
-		Source: src, GUI: guiFor(&app.Service{Paths: paths, Source: src}), HasDisplay: hasDisplay,
+		Source: src, HasDisplay: hasDisplay, Procs: watch.Snapshot,
 		Access: func(ctx context.Context) string {
 			src, _ := github.Where(ctx, gh, login)
 			if src == github.FromNone {
@@ -90,7 +92,10 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 			}
 			return string(src)
 		},
-	}, nil
+	}
+	// The window keeps watching for Battle.net and the game while it is open.
+	a.GUI = guiFor(&app.Service{Paths: paths, Source: src}, func(ctx context.Context) { _ = a.Watch(ctx) })
+	return a, nil
 }
 
 // run is main without the process: it takes the arguments and the streams and returns the exit status.

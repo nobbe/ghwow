@@ -161,10 +161,12 @@ func newWorld(t *testing.T, addonsToml string) *world {
 }
 
 // run runs a command and returns the exit status, with the output of it kept in w.out and w.errW.
-func (w *world) run(args ...string) int {
+func (w *world) run(args ...string) int { return w.runCtx(context.Background(), args...) }
+
+func (w *world) runCtx(ctx context.Context, args ...string) int {
 	w.out.Reset()
 	w.errW.Reset()
-	return w.app.Run(context.Background(), args)
+	return w.app.Run(ctx, args)
 }
 
 func (w *world) must(args ...string) {
