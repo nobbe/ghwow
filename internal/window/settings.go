@@ -64,6 +64,9 @@ func hint(text string) ui.View {
 	return ui.Label(text).Style(modern.MutedText).WrapMode(gui.WrapWordChar)
 }
 
+// dialogHeight is the most the settings dialog takes; the window is never lower than 420.
+const dialogHeight = 340
+
 // settingsDialog is the dialog the cog opens (closed, it shows nothing).
 func (w *window) settingsDialog() ui.View {
 	st := w.settings
@@ -97,7 +100,9 @@ func (w *window) settingsDialog() ui.View {
 	if w.settingsErr != "" {
 		body = append(body, ui.Label(w.settingsErr).Style(modern.Warning).WrapMode(gui.WrapWordChar))
 	}
-	body = append(body, ui.HBox(ui.Button("Close").OnClick(w.closeSettings)).MainAlign(layout.MainEnd))
-	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).
+	// The settings scroll when they are more than fit; Close stays where it is under them.
+	scroll := ui.ScrollView(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).Padding(2)).Direction(ui.ScrollVertical).MainWeight(1)
+	closeRow := ui.HBox(ui.Button("Close").OnClick(w.closeSettings)).MainAlign(layout.MainEnd)
+	return wui.Dialog(ui.VBox(scroll, closeRow).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520).MaxHeight(dialogHeight)).Padding(24).
 		CloseOnOutside(true).OnCloseRequest(w.closeSettings).Opened(w.settingsOpen)
 }
