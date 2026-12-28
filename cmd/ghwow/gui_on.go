@@ -16,6 +16,7 @@ func guiFor(svc *app.Service, background func(context.Context)) func(context.Con
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
 		go background(ctx)
+		releaseConsole() // no terminal window beside the window when started from the desktop
 		return window.Run(ctx, svc, args)
 	}
 }
