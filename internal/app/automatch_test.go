@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ghwow/internal/config"
+	"ghwow/internal/github"
 	"ghwow/internal/search"
 )
 
@@ -52,9 +53,15 @@ func (e *env) localAddon(name, toc string) {
 	os.WriteFile(filepath.Join(d, name+".toc"), []byte(toc), 0o644)
 }
 
+// searchable is GitHub for a logged in user: the search for file names works, and finds nothing.
+type searchable struct{ *finder }
+
+func (searchable) SearchCode(context.Context, string) ([]github.CodeHit, error) { return nil, nil }
+
 func TestAutoMatchAddsOnlyWhatItIsSureOf(t *testing.T) {
 	e := newEnv(t)
 	e.finding()
+	e.s.Finder = searchable{&finder{}}
 	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
 	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
 	now := time.Unix(1_800_000_000, 0)
@@ -118,5 +125,42 @@ func TestAutoMatchSummaryTellsWhatHappened(t *testing.T) {
 		if got := c.a.Summary(); !strings.Contains(got, c.want) || (c.want == "") != (got == "") {
 			t.Errorf("%q: %q", c.want, got)
 		}
+	}
+}
+
+func TestAutoMatchDoesNotAddWhenTheSearchWasIncomplete(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.s.Whence = func(context.Context) string { return "gh" }
+	// the file-name search fails (the fake has no code search): the note says so, so nothing is sure
+	e.localAddon("New", "## Title: New\n## Author: o\n")
+	got, err := e.s.AutoMatch(context.Background(), "p/forever")
+	if err != nil || len(got.Added) != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestSureLooksAtEveryFitNotOnlyTheBestFew(t *testing.T) {
+	r := Row{Repo: "New", Local: true, Details: Details{Author: "pat, sam"}}
+	all := []Found{candidate("pat/x", "", 50, false)}
+	for i := 0; i < matchShown+1; i++ {
+		all = append(all, candidate("lee/y", "", 1, false)) // fits worse, comes after
+	}
+	all = append(all, candidate("sam/z", "", 30, false)) // beyond the few that are shown
+	if _, ok := Sure(all, r); ok {
+		t.Error("a second repository of an author qualifies")
+	}
+}
+
+func TestJudgeCountsWhatCouldNotBeRead(t *testing.T) {
+	good := candidate("pat/x", "", 50, false).Info
+	good.Compat = true
+	broken := good
+	broken.Repo, broken.Error = "sam/y", "rate limit"
+	notForClient := good
+	notForClient.Repo, notForClient.Compat = "lee/z", false
+	best, unread := (&Service{}).judge([]search.Info{good, broken, notForClient}, Row{Repo: "New", Local: true}, nil, map[string]bool{"pat/x": true})
+	if unread != 1 || len(best) != 1 || best[0].f.Repo != "pat/x" || !best[0].f.Starred {
+		t.Fatalf("%d %+v", unread, best)
 	}
 }

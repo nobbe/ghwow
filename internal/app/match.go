@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"sort"
@@ -25,7 +26,8 @@ const (
 // MatchResult is what looking for the source of an addon found. Note says what the search could not
 // do, so that "nothing found" is not taken for "it is not on GitHub".
 type MatchResult struct {
-	Found []Found
+	Found []Found // the best few
+	All   []Found // every fit that was found, best first: ghwow is sure of one only if it is alone there
 	Note  string
 }
 
@@ -63,20 +65,34 @@ func (s *Service) Match(ctx context.Context, key string, r Row) (MatchResult, er
 	if err != nil {
 		return MatchResult{}, err
 	}
-	starred := s.starredSet(ctx)
+	best, unread := s.judge(sr.InspectAll(ctx, hits, q, nil), r, ref.Prefix.Addons, s.starredSet(ctx))
+	if unread > 0 {
+		note = strings.TrimSpace(note + fmt.Sprintf(" %d repositories could not be read (GitHub's limit, maybe).", unread))
+	}
+	all := top(best, len(best))
+	return MatchResult{Found: all[:min(len(all), matchShown)], All: all, Note: note}, nil
+}
+
+// judge keeps what fits the addon of what was looked into, and counts the repositories that could
+// not be read: a second candidate may be among them.
+func (s *Service) judge(infos []search.Info, r Row, listed []config.Addon, starred map[string]bool) ([]scored, int) {
 	var best []scored
 	seen := map[string]bool{}
-	for _, info := range sr.InspectAll(ctx, hits, q, nil) {
+	unread := 0
+	for _, info := range infos {
+		if info.Error != "" {
+			unread++
+		}
 		if !info.Compat || info.Error != "" {
 			continue
 		}
 		f := Found{Info: info, Starred: starred[strings.ToLower(info.Repo)]}
-		for _, a := range ref.Prefix.Addons {
+		for _, a := range listed {
 			f.Installed = f.Installed || strings.EqualFold(a.Repo, info.Repo)
 		}
 		best = append(best, fits([]Found{f}, r, seen)...)
 	}
-	return MatchResult{Found: top(best), Note: note}, nil
+	return best, unread
 }
 
 // candidates are the repositories worth looking into: by name, and by file name. A search that
@@ -152,8 +168,8 @@ func fits(found []Found, r Row, seen map[string]bool) []scored {
 	return out
 }
 
-// top is the best fits first, the more starred first among equals, at most matchShown.
-func top(best []scored) []Found {
+// top is the best n fits first, the more starred first among equals.
+func top(best []scored, n int) []Found {
 	sort.SliceStable(best, func(i, j int) bool {
 		if best[i].score != best[j].score {
 			return best[i].score > best[j].score
@@ -162,7 +178,7 @@ func top(best []scored) []Found {
 	})
 	var out []Found
 	for _, b := range best {
-		if len(out) < matchShown {
+		if len(out) < n {
 			out = append(out, b.f)
 		}
 	}
