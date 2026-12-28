@@ -1,0 +1,100 @@
+// Package syncer keeps ghwow's data in step between machines through a private GitHub repository
+// or a plain folder (one that Syncthing or Nextcloud keeps in sync): each prefix's addon list, and
+// the settings (SavedVariables) of its addons.
+package syncer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"ghwow/internal/atomicfile"
+	"ghwow/internal/config"
+	"ghwow/internal/github"
+)
+
+// Transport is a place to keep files that several machines share.
+type Transport interface {
+	// Get reads a file. token is what Put wants back when the file is replaced, so that a change
+	// made by someone else in between is noticed.
+	Get(ctx context.Context, name string) (data []byte, token string, found bool, err error)
+	Put(ctx context.Context, name string, data []byte, token, message string) error
+	// Where says where the files are, for messages.
+	Where() string
+}
+
+// Files is the part of GitHub that Repo needs.
+type Files interface {
+	GetFile(ctx context.Context, repo, path, branch string) (github.File, error)
+	PutFile(ctx context.Context, repo, path, branch string, data []byte, sha, message string) error
+}
+
+// ErrNotSetUp says no sync target is configured.
+var ErrNotSetUp = errors.New("sync is not set up: run `ghwow sync setup --repo owner/name` (or --dir FOLDER)")
+
+// New makes the transport the [sync] section asks for.
+func New(s config.Sync, files Files) (Transport, error) {
+	switch {
+	case s.Repo != "":
+		return &Repo{Files: files, Name: s.Repo, Branch: s.Branch}, nil
+	case s.Dir != "":
+		return &Dir{Path: config.ExpandUser(s.Dir)}, nil
+	}
+	return nil, ErrNotSetUp
+}
+
+// Repo keeps the files in a GitHub repository.
+type Repo struct {
+	Files  Files
+	Name   string // owner/name
+	Branch string // "" is the repository's default
+}
+
+func (r *Repo) Get(ctx context.Context, name string) ([]byte, string, bool, error) {
+	f, err := r.Files.GetFile(ctx, r.Name, name, r.Branch)
+	if github.IsNotFound(err) {
+		return nil, "", false, nil
+	}
+	if err != nil {
+		return nil, "", false, err
+	}
+	return f.Data, f.SHA, true, nil
+}
+
+func (r *Repo) Put(ctx context.Context, name string, data []byte, token, message string) error {
+	err := r.Files.PutFile(ctx, r.Name, name, r.Branch, data, token, message)
+	if err != nil {
+		return fmt.Errorf("%w\n(someone else may have changed it meanwhile: run the sync again)", err)
+	}
+	return nil
+}
+
+func (r *Repo) Where() string { return "github.com/" + r.Name }
+
+// Dir keeps the files in a folder.
+type Dir struct{ Path string }
+
+func (d *Dir) Get(_ context.Context, name string) ([]byte, string, bool, error) {
+	p := filepath.Join(d.Path, name)
+	data, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, "", false, nil
+	}
+	if err != nil {
+		return nil, "", false, err
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return nil, "", false, err
+	}
+	return data, strconv.FormatInt(st.ModTime().UnixNano(), 10), true, nil
+}
+
+func (d *Dir) Put(_ context.Context, name string, data []byte, _, _ string) error {
+	return atomicfile.Write(filepath.Join(d.Path, name), data, 0o644)
+}
+
+func (d *Dir) Where() string { return d.Path }

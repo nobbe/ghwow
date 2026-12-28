@@ -1,0 +1,61 @@
+#!/bin/bash
+set -euo pipefail
+
+# Secrets first: cheap, and nothing else matters if this fails.
+"$(git rev-parse --show-toplevel)/scripts/secret-gate.sh" --staged
+
+# Em-dash as a hex escape so this script is immune to its own replacement.
+EM=$'\xe2\x80\x94'
+
+# Auto-replace em-dashes with hyphens in staged files.
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+if [[ -n "$STAGED" ]]; then
+  FIXED=()
+  while IFS= read -r f; do
+    if [[ -f "$f" ]] && grep -qI "$EM" "$f" 2>/dev/null; then
+      sed -i "s/${EM}/-/g" "$f"
+      git add "$f"
+      FIXED+=("$f")
+    fi
+  done <<< "$STAGED"
+  [[ ${#FIXED[@]} -gt 0 ]] && echo "em-dash -> hyphen fixed in: ${FIXED[*]}"
+fi
+
+# Auto-format staged Go files.
+GO_STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
+if [[ -n "$GO_STAGED" ]]; then
+  FORMATTED=()
+  while IFS= read -r f; do
+    if [[ -f "$f" ]]; then
+      gofmt -w "$f"
+      git add "$f"
+      FORMATTED+=("$f")
+    fi
+  done <<< "$GO_STAGED"
+  [[ ${#FORMATTED[@]} -gt 0 ]] && echo "gofmt applied to: ${FORMATTED[*]}"
+fi
+
+# Static analysis.
+echo "Running go vet..."
+go vet ./...
+
+# Quality gate (SonarQube-style, new code): file size, cognitive complexity and coverage of
+# changed statements. Runs when tools/qualitygate is in the repo.
+if [[ -f tools/qualitygate/main.go ]]; then
+  echo "Running quality gate..."
+  go run ./tools/qualitygate
+else
+  echo "tools/qualitygate not present - skipping the quality gate" >&2
+fi
+
+# Vulnerability scan.
+GOVULNCHECK="${GOVULNCHECK:-$(command -v govulncheck 2>/dev/null || echo "$HOME/go/bin/govulncheck")}"
+if [[ ! -x "$GOVULNCHECK" ]]; then
+  echo "govulncheck not found - skipping" >&2
+else
+  echo "Running govulncheck..."
+  if ! "$GOVULNCHECK" ./... ; then
+    echo "govulncheck found vulnerabilities - commit aborted." >&2
+    exit 1
+  fi
+fi

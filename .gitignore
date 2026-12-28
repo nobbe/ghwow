@@ -1,0 +1,7 @@
+*.bak*
+__pycache__/
+bin/
+coverage.out
+.env
+/ghwow
+/ghwow-ui

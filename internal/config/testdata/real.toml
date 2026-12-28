@@ -1,0 +1,35 @@
+[sync]
+repo = "nobbe/ghwow-config"
+
+[[prefix]]
+name = "battlenet"
+
+[prefix.lutris]
+hook = true
+timeout = 60
+releases_only = false
+
+[[prefix.client]]
+name = "forever"
+addons_dir = "/home/user/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns"
+
+[[prefix.addon]]
+repo = "smoergi/OneForAll_Forever"
+mode = "main"
+subdir = ["OneForAll"]
+
+[[prefix.addon]]
+repo = "papa-smurf/Gargul"
+mode = "release"
+
+[[prefix.addon]]
+repo = "DeadlyBossMods/DeadlyBossMods"
+mode = "release"
+
+[[prefix.addon]]
+repo = "DeadlyBossMods/DBM-Vanilla"
+mode = "release"
+
+[[prefix.addon]]
+repo = "jPee2k/wow-addon__one-key-fishing"
+mode = "release"

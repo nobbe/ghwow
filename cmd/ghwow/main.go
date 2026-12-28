@@ -1,0 +1,102 @@
+// Command ghwow installs and updates WoW addons straight from GitHub. This is the Go version;
+// the Python tool in the repository root stays the one in use until this replaces it.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"ghwow/internal/cli"
+	"ghwow/internal/config"
+	"ghwow/internal/github"
+	"ghwow/internal/lutris"
+)
+
+// version is set at build time: -ldflags "-X main.version=...".
+var version = "dev"
+
+// hookExe is the program the Lutris hook will run: the one in ~/.local/bin if that is this very
+// program, otherwise this program by its own path.
+func hookExe(home string) string {
+	self, err := os.Executable()
+	if err != nil {
+		return "ghwow"
+	}
+	if real, err := filepath.EvalSymlinks(self); err == nil {
+		self = real
+	}
+	link := filepath.Join(home, ".local", "bin", "ghwow")
+	if real, err := filepath.EvalSymlinks(link); err == nil && real == self {
+		return link
+	}
+	return self
+}
+
+// wowRunning says whether the game is running. Under Wine its command line starts with a Windows
+// path, like C:\...\Wow.exe.
+func wowRunning() bool {
+	return exec.Command("pgrep", "-f", `^[A-Za-z]:\\.*\\[Ww]ow[A-Za-z0-9]*\.exe`).Run() == nil
+}
+
+// notify shows a desktop message, if notify-send is there.
+func notify(title, body string) {
+	if path, err := exec.LookPath("notify-send"); err == nil {
+		_ = exec.Command(path, "-a", "ghwow", "-i", "applications-games", title, body).Run()
+	}
+}
+
+// newApp wires the command line to the real GitHub, the real files and the environment.
+func newApp(out, errOut io.Writer) (*cli.App, error) {
+	paths, err := config.DefaultPaths()
+	if err != nil {
+		return nil, err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	gh := &github.GhToken{}
+	login := &github.Login{Path: filepath.Join(filepath.Dir(paths.State), "auth.json")}
+	return &cli.App{
+		Out: out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
+		Notify: notify, WoWRunning: wowRunning,
+		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
+			Now: time.Now},
+		Source: github.New(github.Chain(github.EnvToken{}, gh, login)),
+		Access: func(ctx context.Context) string {
+			src, _ := github.Where(ctx, gh, login)
+			if src == github.FromNone {
+				return "no token, public data only"
+			}
+			return string(src)
+		},
+	}, nil
+}
+
+// run is main without the process: it takes the arguments and the streams and returns the exit status.
+func run(ctx context.Context, args []string, out, errOut io.Writer) int {
+	app, err := newApp(out, errOut)
+	if err != nil {
+		fmt.Fprintf(errOut, "error: %v\n", err)
+		return 1
+	}
+	return app.Run(ctx, args)
+}
+
+// exit is os.Exit, replaceable so a test can run main.
+var exit = os.Exit
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	exit(code)
+}

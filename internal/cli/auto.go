@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"ghwow/internal/config"
+	"ghwow/internal/syncer"
+)
+
+// quiet is the app with its output thrown away, for the work a hook does: Lutris is not reading it.
+func (a *App) quiet() *App {
+	q := *a
+	q.Out, q.Err = io.Discard, io.Discard
+	return &q
+}
+
+// transport is the sync target, or nil if none is set up.
+func (a *App) transport(root *config.Root) (syncer.Transport, error) {
+	if root.Sync.IsZero() {
+		return nil, nil
+	}
+	return syncer.New(root.Sync, a.Source)
+}
+
+func prefixesOf(root *config.Root, sel config.Selector) []*config.Prefix {
+	var out []*config.Prefix
+	for _, p := range root.Prefixes {
+		if sel.Prefix == "" || strings.EqualFold(p.Name, sel.Prefix) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// autoList syncs the addon lists of the selected prefixes for a hook: new addons come (pull) or the
+// list goes up (push). Nothing is removed from this machine.
+func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Selector, action syncer.Action) outcome {
+	var res outcome
+	tr, err := a.transport(root)
+	if tr == nil || err != nil {
+		if err != nil {
+			res.errors = append(res.errors, firstLine(err))
+		}
+		return res
+	}
+	for _, p := range prefixesOf(root, sel) {
+		res.add(a.listOf(ctx, root, tr, p, action))
+	}
+	return res
+}
+
+// listOf syncs one prefix's addon list quietly.
+func (a *App) listOf(ctx context.Context, root *config.Root, tr syncer.Transport, p *config.Prefix, action syncer.Action) outcome {
+	var res outcome
+	host, _ := os.Hostname()
+	r, err := syncer.List(ctx, tr, a.store(), p, &prefixApplier{a: a.quiet(), p: p}, syncer.Options{Action: action, Host: host})
+	if action == syncer.Pull {
+		for _, e := range r.Added {
+			if r.Failed[e.Repo] == nil {
+				res.updated = append(res.updated, shortName(e.Repo)+" (new)")
+			}
+		}
+	}
+	for repo, ferr := range r.Failed {
+		res.errors = append(res.errors, repo+": "+firstLine(ferr))
+	}
+	if err != nil {
+		res.errors = append(res.errors, firstLine(err))
+	} else if r.Dirty {
+		if err := config.Save(a.Paths.Config, root); err != nil {
+			res.errors = append(res.errors, firstLine(err))
+		}
+	}
+	return res
+}
+
+// autoSettings syncs the settings of the selected prefixes for a hook.
+func (a *App) autoSettings(ctx context.Context, root *config.Root, sel config.Selector, action syncer.Action) outcome {
+	var res outcome
+	tr, err := a.transport(root)
+	if tr == nil || err != nil || !root.Sync.SyncsSettings() {
+		if err != nil {
+			res.errors = append(res.errors, firstLine(err))
+		}
+		return res
+	}
+	host, _ := os.Hostname()
+	opt := a.settingsOptions(syncer.Options{Action: action, Host: host})
+	for _, p := range prefixesOf(root, sel) {
+		specs, err := a.settingsSpecs(p)
+		if err != nil {
+			res.errors = append(res.errors, firstLine(err))
+			continue
+		}
+		for _, spec := range specs {
+			r, err := syncer.Settings(ctx, tr, a.store(), spec, opt)
+			if err != nil {
+				res.errors = append(res.errors, fmt.Sprintf("settings (%s): %s", spec.Flavor, firstLine(err)))
+				continue
+			}
+			res.info = append(res.info, fmt.Sprintf("%s settings: %d pulled, %d pushed", spec.Flavor, len(r.Pulled), len(r.Pushed)))
+			for _, k := range r.RemoteWon {
+				res.notes = append(res.notes, "Settings replaced by a newer copy from another machine: "+k+" (yours is in settings-backup)")
+			}
+		}
+	}
+	return res
+}
+
+// cmdPostexit is run by Lutris after the game has closed: the settings (and the addon list) go up
+// to the sync target. Like prelaunch it never fails; a problem goes in the log and a message.
+func (a *App) cmdPostexit(ctx context.Context, args []string) error {
+	var c common
+	var timeout float64
+	fs := a.newFlags("postexit")
+	c.register(fs)
+	fs.Float64Var(&timeout, "timeout", 60, "give up after this many seconds")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	unlock, ok := a.lock("postexit.lock")
+	if !ok {
+		return nil
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))
+	defer cancel()
+	var res outcome
+	root, err := a.loadRoot()
+	if err != nil {
+		res.errors = append(res.errors, firstLine(err))
+	} else {
+		sel := a.selector(c)
+		res.add(a.autoList(ctx, root, sel, syncer.Push))
+		res.add(a.autoSettings(ctx, root, sel, syncer.Push))
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		res.errors = append(res.errors, fmt.Sprintf("stopped after %gs (will try again next time)", timeout))
+	}
+	a.logRun("postexit.log", res)
+	a.notifyHook(res, false)
+	return nil
+}

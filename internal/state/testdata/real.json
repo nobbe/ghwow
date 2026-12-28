@@ -1,0 +1,74 @@
+{
+  "clients": {
+    "battlenet/forever": {
+      "DeadlyBossMods/DBM-Vanilla": {
+        "folders": [
+          "DBM-Azeroth",
+          "DBM-Raids-Forever",
+          "DBM-Raids-Vanilla"
+        ],
+        "mode": "release",
+        "version": "r847"
+      },
+      "DeadlyBossMods/DeadlyBossMods": {
+        "folders": [
+          "DBM-Core",
+          "DBM-GUI",
+          "DBM-StatusBarTimers",
+          "DBM-VPVEM"
+        ],
+        "mode": "release",
+        "version": "12.1.30"
+      },
+      "jPee2k/wow-addon__one-key-fishing": {
+        "folders": [
+          "OneKeyFishing"
+        ],
+        "mode": "release",
+        "version": "1.12.0"
+      },
+      "papa-smurf/Gargul": {
+        "folders": [
+          "Gargul",
+          "Gargul_ItemData"
+        ],
+        "mode": "release",
+        "version": "v8.1.9"
+      },
+      "smoergi/OneForAll_Forever": {
+        "folders": [
+          "OneForAll"
+        ],
+        "mode": "main",
+        "version": "c51fa8839565fc5312760536c443c3d1933bc17f"
+      }
+    }
+  },
+  "sync": {
+    "battlenet": [
+      {
+        "mode": "main",
+        "repo": "smoergi/OneForAll_Forever",
+        "subdir": [
+          "OneForAll"
+        ]
+      },
+      {
+        "mode": "release",
+        "repo": "papa-smurf/Gargul"
+      },
+      {
+        "mode": "release",
+        "repo": "DeadlyBossMods/DeadlyBossMods"
+      },
+      {
+        "mode": "release",
+        "repo": "DeadlyBossMods/DBM-Vanilla"
+      },
+      {
+        "mode": "release",
+        "repo": "jPee2k/wow-addon__one-key-fishing"
+      }
+    ]
+  }
+}

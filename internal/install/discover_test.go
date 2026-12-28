@@ -1,0 +1,180 @@
+package install
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"ghwow/internal/config"
+)
+
+func TestTocInterfaces(t *testing.T) {
+	cases := map[string][]int{
+		"## Interface: 11508\n":                      {11508},
+		"## Interface:11508, 20505\r\n":              {11508, 20505},
+		"## Interface-Classic: 11508\n## Title: x\n": {11508},
+		"\ufeff## Interface: 90001":                  {90001},
+		"## interface: 1":                            nil, // the key is case-sensitive, as in the game's own tools here
+		"#Interface: 1\n  ## Interface: 2\n":         nil,
+		"## Title: Interface: 5\n":                   nil,
+		"":                                           nil,
+	}
+	for text, want := range cases {
+		got := TocInterfaces(text)
+		var nums []int
+		for n := range got {
+			nums = append(nums, n)
+		}
+		if len(nums) != len(want) {
+			t.Errorf("%q: got %v, want %v", text, nums, want)
+			continue
+		}
+		for _, w := range want {
+			if !got[w] {
+				t.Errorf("%q: missing %d", text, w)
+			}
+		}
+	}
+}
+
+func TestTocMeta(t *testing.T) {
+	dir := t.TempDir()
+	tree(t, dir, map[string]string{
+		"A.toc":         "## Interface: 11508\n## Dependencies: Lib, Other\n## OptionalDeps: Opt\r\n",
+		"A-Vanilla.toc": "## Interface-Classic: 20505\n## RequiredDeps: Req\n## Dep1: First\n",
+		"notes.txt":     "## Interface: 99999\n",
+		"sub/B.toc":     "## Interface: 77777\n",
+	})
+	nums, deps := tocMeta(dir)
+	if !nums[11508] || !nums[20505] || nums[99999] || nums[77777] {
+		t.Fatalf("nums %v", nums)
+	}
+	for _, d := range []string{"Lib", "Other", "Opt", "Req", "First"} {
+		if !deps[d] {
+			t.Errorf("missing dependency %s in %v", d, deps)
+		}
+	}
+	if n, d := tocMeta(filepath.Join(dir, "missing")); len(n) != 0 || len(d) != 0 {
+		t.Fatal("a missing folder has no metadata")
+	}
+	if !hasToc(dir) || hasToc(filepath.Join(dir, "sub", "none")) {
+		t.Fatal("hasToc")
+	}
+	os.Mkdir(filepath.Join(dir, "dir.toc"), 0o755)
+	if hasToc(filepath.Join(dir, "sub")) != true || hasToc(t.TempDir()) {
+		t.Fatal("hasToc on sub / empty")
+	}
+}
+
+func names(f []Folder) []string {
+	out := make([]string, len(f))
+	for i, x := range f {
+		out[i] = x.Name
+	}
+	return out
+}
+
+func TestAddonDirsKinds(t *testing.T) {
+	entry := config.Addon{Repo: "o/Repo", Mode: "main"}
+	// one addon at the top
+	top := t.TempDir()
+	tree(t, top, map[string]string{"Repo.toc": "x", "Core.lua": "x"})
+	if f, err := AddonDirs(top, entry); err != nil || !reflect.DeepEqual(names(f), []string{"Repo"}) || f[0].Path != top {
+		t.Fatalf("%v %v", f, err)
+	}
+	entry.Name = "Custom Name"
+	if f, _ := AddonDirs(top, entry); f[0].Name != "Custom Name" {
+		t.Fatalf("the entry's name wins: %v", f)
+	}
+	// addons below the top, in name order, only those with a .toc
+	multi := t.TempDir()
+	tree(t, multi, map[string]string{"Zed/Zed.toc": "x", "Alpha/Alpha.toc": "x", "Libs/lib.lua": "x", "Docs/readme": "x"})
+	if f, err := AddonDirs(multi, config.Addon{Repo: "o/r"}); err != nil || !reflect.DeepEqual(names(f), []string{"Alpha", "Zed"}) {
+		t.Fatalf("%v %v", f, err)
+	}
+	// named subdirs, in the order given; a repeated name is kept once
+	sub := t.TempDir()
+	tree(t, sub, map[string]string{"x/One/One.toc": "x", "y/Two/Two.toc": "x", "z/One/One.toc": "other"})
+	f, err := AddonDirs(sub, config.Addon{Repo: "o/r", Subdir: []string{"y/Two", "x/One", "z/One"}})
+	if err != nil || !reflect.DeepEqual(names(f), []string{"Two", "One"}) || !strings.HasSuffix(f[1].Path, filepath.Join("z", "One")) {
+		t.Fatalf("%v %v", f, err)
+	}
+}
+
+func TestAddonDirsErrors(t *testing.T) {
+	empty := t.TempDir()
+	if _, err := AddonDirs(empty, config.Addon{Repo: "o/r"}); err == nil || !strings.Contains(err.Error(), "no addon folders") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := AddonDirs(filepath.Join(empty, "missing"), config.Addon{Repo: "o/r"}); err == nil {
+		t.Fatal("a missing root should fail")
+	}
+	sub := t.TempDir()
+	tree(t, sub, map[string]string{"A/A.toc": "x", "file": "x"})
+	for _, bad := range []string{"nope", "file", "../outside", "A/.."} {
+		if _, err := AddonDirs(sub, config.Addon{Repo: "o/r", Subdir: []string{bad}}); err == nil || !strings.Contains(err.Error(), "not found in o/r") {
+			t.Errorf("subdir %q: %v", bad, err)
+		}
+	}
+	if _, err := AddonDirs(filepath.Join(sub, "missing"), config.Addon{Repo: "o/r", Subdir: []string{"A"}}); err == nil {
+		t.Fatal("a missing root with subdirs should fail")
+	}
+	// a link that leads out of the unpacked repo
+	outside := t.TempDir()
+	tree(t, outside, map[string]string{"X/X.toc": "x"})
+	if err := os.Symlink(outside, filepath.Join(sub, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddonDirs(sub, config.Addon{Repo: "o/r", Subdir: []string{"escape/X"}}); err == nil {
+		t.Fatal("a symlink out of the repo must be refused")
+	}
+	// folder names that must not reach AddOns
+	for _, name := range []string{".hidden", "-dash", "a b/../c"} {
+		d := t.TempDir()
+		tree(t, d, map[string]string{"ok.toc": "x"})
+		if _, err := AddonDirs(d, config.Addon{Repo: "o/r", Name: name}); err == nil || !strings.Contains(err.Error(), "unsafe folder name") {
+			t.Errorf("name %q: %v", name, err)
+		}
+	}
+}
+
+func TestFilterCompatible(t *testing.T) {
+	root := t.TempDir()
+	tree(t, root, map[string]string{
+		"Main/Main.toc":     "## Interface: 11508\n## Dependencies: lib-core\n",
+		"LibCore/x.toc":     "## Interface: 99999\n",
+		"lib-core/x.toc":    "## Interface: 99999\n## OptionalDeps: Deep\n",
+		"Deep/x.toc":        "## Interface: 99999\n",
+		"Other/Other.toc":   "## Interface: 20505\n",
+		"Nothing/x.toc":     "## Title: no interface at all\n",
+		"Retail/Retail.toc": "## Interface: 110105\n## Dependencies: Main\n",
+	})
+	found, err := AddonDirs(root, config.Addon{Repo: "o/r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := FilterCompatible(found, 11508)
+	if got, want := names(kept), []string{"Deep", "Main", "Nothing", "lib-core"}; !reflect.DeepEqual(sorted(got), want) {
+		t.Fatalf("kept %v, want %v", got, want)
+	}
+	if got := FilterCompatible(found, 1); !reflect.DeepEqual(names(got), []string{"Nothing"}) {
+		t.Fatalf("only the one without numbers fits an unknown client: %v", names(got))
+	}
+	if got := leftOut(found, kept); !reflect.DeepEqual(got, []string{"LibCore", "Other", "Retail"}) {
+		t.Fatalf("left out %v", got)
+	}
+}
+
+func sorted(s []string) []string {
+	out := append([]string(nil), s...)
+	for i := range out {
+		for j := i + 1; j < len(out); j++ {
+			if out[j] < out[i] {
+				out[i], out[j] = out[j], out[i]
+			}
+		}
+	}
+	return out
+}

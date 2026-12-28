@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+# Scan what is about to leave the machine for secrets, including commits made with --no-verify.
+# A new ref (or an unknown remote tip) means everything no remote already has. The refs being
+# pushed come in on stdin, so they are read once, kept, and handed on to tools/prepush.sh.
+refs=$(cat)
+while read -r _ local_sha _ remote_sha; do
+  [[ -z "${local_sha:-}" || "$local_sha" =~ ^0+$ ]] && continue
+  if [[ ! "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha" 2>/dev/null; then
+    "$(git rev-parse --show-toplevel)/scripts/secret-gate.sh" --range "${remote_sha}..${local_sha}"
+  else
+    "$(git rev-parse --show-toplevel)/scripts/secret-gate.sh" --range "$local_sha" --not --remotes
+  fi
+done <<< "$refs"
+
+# gofmt, vet and the tests of the Go packages this push changes (tools/prepush.sh).
+make prepush <<< "$refs"

@@ -1,0 +1,188 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"ghwow/internal/lutris"
+)
+
+// syncedPair is two machines of the same prefix that share one sync folder.
+func syncedPair(t *testing.T) (a, b *world, remote string) {
+	remote = filepath.Join(t.TempDir(), "remote")
+	a, b = newWorld(t, onePrefixOneClient), newWorld(t, onePrefixOneClient)
+	for _, w := range []*world{a, b} {
+		w.must("sync", "setup", "--dir", remote)
+		w.must("update")
+		os.MkdirAll(filepath.Dir(w.svFile("x")), 0o755)
+	}
+	return a, b, remote
+}
+
+func TestPostexitSendsUpAndPrelaunchBringsDown(t *testing.T) {
+	a, b, _ := syncedPair(t)
+	var shown []string
+	a.app.Notify = func(_, body string) { shown = append(shown, body) }
+	b.app.Notify = a.app.Notify
+	os.WriteFile(a.svFile("Main.lua"), []byte("Main = {9}\n"), 0o644)
+	a.must("postexit")
+	if a.out.Len() != 0 || a.errW.Len() != 0 {
+		t.Fatalf("a hook is silent: %q %q", a.out, a.errW)
+	}
+	contains(t, read(t, filepath.Join(a.dir, "postexit.log")), `updated=[] errors=[]`, "forever settings: 0 pulled, 1 pushed")
+	if shown != nil {
+		t.Fatalf("a routine sync is not announced: %v", shown)
+	}
+	b.must("prelaunch")
+	if got := read(t, b.svFile("Main.lua")); got != "Main = {9}\n" {
+		t.Fatalf("the settings came down before the game started: %q", got)
+	}
+	contains(t, read(t, filepath.Join(b.dir, "prelaunch.log")), "forever settings: 1 pulled")
+	if shown != nil {
+		t.Fatalf("still nothing worth a message: %v", shown)
+	}
+}
+
+func TestPrelaunchInstallsAddonsAddedOnTheOtherMachine(t *testing.T) {
+	a, b, remote := syncedPair(t)
+	a.src.release["o/new"] = a.src.release["o/rel-addon"]
+	b.src.release["o/new"] = b.src.release["o/rel-addon"]
+	a.must("add", "o/new")
+	a.must("postexit")
+	var shown []string
+	b.app.Notify = func(_, body string) { shown = append(shown, body) }
+	b.must("prelaunch")
+	if !b.exists(b.forever + "/Rel") {
+		t.Fatal("installed")
+	}
+	found := false
+	for _, ad := range b.config().Prefixes[0].Addons {
+		found = found || ad.Repo == "o/new"
+	}
+	if !found || len(shown) != 1 || !strings.Contains(shown[0], "Updated: new (new)") {
+		t.Fatalf("%v %v", found, shown)
+	}
+	if _, err := os.Stat(filepath.Join(remote, "p1.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAConflictInSettingsIsAnnounced(t *testing.T) {
+	a, b, _ := syncedPair(t)
+	os.WriteFile(a.svFile("Main.lua"), []byte("v1\n"), 0o644)
+	a.must("postexit")
+	b.must("prelaunch")
+	os.WriteFile(a.svFile("Main.lua"), []byte("from a\n"), 0o644)
+	os.Chtimes(a.svFile("Main.lua"), time.Now(), time.Now().Add(2*time.Hour))
+	a.must("postexit")
+	os.WriteFile(b.svFile("Main.lua"), []byte("from b\n"), 0o644)
+	var shown []string
+	b.app.Notify = func(_, body string) { shown = append(shown, body) }
+	b.must("prelaunch")
+	if got := read(t, b.svFile("Main.lua")); got != "from a\n" {
+		t.Fatalf("the newer one won: %q", got)
+	}
+	if len(shown) != 1 || !strings.Contains(shown[0], "Settings replaced by a newer copy from another machine: account/Main.lua") {
+		t.Fatalf("%v", shown)
+	}
+	kept, _ := filepath.Glob(filepath.Join(b.dir, "settings-backup", "*", "account_Main.lua"))
+	if len(kept) != 1 || read(t, kept[0]) != "from b\n" {
+		t.Fatalf("what was replaced is kept: %v", kept)
+	}
+}
+
+func TestHooksWithoutSyncOrWithTroubleStaySilent(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient) // no sync target
+	w.must("postexit")
+	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "updated=[] errors=[]")
+	var shown []string
+	w.app.Notify = func(_, body string) { shown = append(shown, body) }
+	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
+	os.MkdirAll(filepath.Join(w.dir, "remote"), 0o755)
+	os.WriteFile(filepath.Join(w.dir, "remote", "p1.json"), []byte("junk"), 0o644)
+	w.must("postexit")
+	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "not JSON")
+	if len(shown) != 1 || !strings.HasPrefix(shown[0], "Problem:") {
+		t.Fatalf("%v", shown)
+	}
+	w.must("prelaunch")
+	contains(t, read(t, filepath.Join(w.dir, "prelaunch.log")), "not JSON")
+	w.app.Paths.Config += ".none"
+	w.must("postexit")
+	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "no config")
+	if code := w.run("postexit", "--bogus"); code != 2 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestPostexitTimesOutAndRespectsTheLock(t *testing.T) {
+	a, _, _ := syncedPair(t)
+	a.app.Source = &slowSource{fakeSource: a.src}
+	w := a
+	w.must("postexit", "--timeout", "0.05")
+	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "updated=[] errors=[]") // a Dir transport does not wait for the network
+	os.MkdirAll(w.dir, 0o755)
+	f, _ := os.OpenFile(filepath.Join(w.dir, "postexit.lock"), os.O_CREATE|os.O_WRONLY, 0o600)
+	defer f.Close()
+	lockFile(t, f)
+	before := read(t, filepath.Join(w.dir, "postexit.log"))
+	w.must("postexit")
+	if read(t, filepath.Join(w.dir, "postexit.log")) != before {
+		t.Fatal("a run that finds another one going does nothing")
+	}
+}
+
+func TestSettingsErrorsInAHookAreReported(t *testing.T) {
+	a, _, _ := syncedPair(t)
+	acct := filepath.Join(a.forever, "..", "..", "WTF", "Account")
+	os.MkdirAll(filepath.Join(acct, "TWO"), 0o755)
+	a.must("postexit")
+	contains(t, read(t, filepath.Join(a.dir, "postexit.log")), "settings (forever): several account folders")
+	os.WriteFile(a.app.Paths.State, []byte("{"), 0o644)
+	a.must("postexit")
+	a.must("prelaunch")
+}
+
+func TestHookInstallAndKeepingItIncludePostexitWhenSyncIsSet(t *testing.T) {
+	w := newWorld(t, twoPrefixes)
+	game, _ := withLutris(w)
+	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
+	w.must("hook", "install", "--prefix", "p1")
+	text := read(t, game)
+	if got := lutris.GetPost(text); got != "/bin/ghwow postexit --timeout 60 --prefix p1" {
+		t.Fatalf("%q", got)
+	}
+	w.must("hook", "status", "--prefix", "p1")
+	contains(t, w.out.String(), "post-exit command:  /bin/ghwow postexit --timeout 60 --prefix p1   <- ghwow")
+	os.WriteFile(game, []byte(lutris.UnsetPost(text)), 0o644)
+	w.must("list", "--client", "solo") // every run puts it back
+	if lutris.GetPost(read(t, game)) == "" {
+		t.Fatal("the post-exit command is kept in step")
+	}
+	w.must("hook", "remove", "--prefix", "p1")
+	if lutris.GetPost(read(t, game)) != "" {
+		t.Fatal("removed with the hook")
+	}
+	w.must("hook", "status", "--prefix", "p1")
+	contains(t, w.out.String(), "post-exit command:  (none)")
+}
+
+func TestNotifyHookOnlyWhenThereIsSomethingToSay(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	var shown []string
+	w.app.Notify = func(_, body string) { shown = append(shown, body) }
+	w.app.notifyHook(outcome{updated: []string{"a"}}, false)
+	w.app.notifyHook(outcome{}, true)
+	if shown != nil {
+		t.Fatalf("%v", shown)
+	}
+	w.app.notifyHook(outcome{updated: []string{"a"}, notes: []string{"n"}, errors: []string{"e"}}, true)
+	if len(shown) != 1 || shown[0] != "Updated: a\nn\nProblem: e" {
+		t.Fatalf("%q", shown)
+	}
+	w.app.Notify = nil
+	w.app.notifyHook(outcome{errors: []string{"e"}}, true)
+}

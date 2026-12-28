@@ -1,0 +1,293 @@
+// Package app is what a window needs from ghwow, with no window in it: the clients to choose
+// between, the addon rows of one client, and checking and updating them. It is the same work the
+// command line does, handed back as values to show.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"ghwow/internal/atomicfile"
+	"ghwow/internal/client"
+	"ghwow/internal/config"
+	"ghwow/internal/install"
+	"ghwow/internal/state"
+)
+
+// Service is one user's ghwow: the files it reads and writes, and GitHub.
+type Service struct {
+	Paths  config.Paths
+	Source install.Source
+}
+
+// Client is one WoW client that can be chosen.
+type Client struct {
+	Key       string // "prefix/client"
+	Prefix    string
+	Name      string
+	AddonsDir string
+	Flavor    string
+	Interface int
+	Err       string // why it cannot be worked on, "" if it can
+}
+
+// Clients lists every client of the config, usable or not.
+func (s *Service) Clients() ([]Client, error) {
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return nil, err
+	}
+	views, err := client.ResolveAll(root, config.Selector{})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Client, len(views))
+	for i, v := range views {
+		out[i] = Client{Key: v.Ref.Key(), Prefix: v.Ref.Prefix.Name, Name: v.Ref.Client.Name,
+			AddonsDir: v.AddonsDir, Flavor: v.Flavor, Interface: v.Interface}
+		if v.Err != nil {
+			out[i].Err = v.Err.Error()
+		}
+	}
+	return out, nil
+}
+
+// Kind is where an addon stands.
+type Kind int
+
+const (
+	NotChecked   Kind = iota // GitHub has not been asked yet
+	UpToDate                 // the newest version is installed
+	Update                   // there is a newer version
+	NotForClient             // the newest version holds nothing for this client
+	Failed                   // the last look or install failed
+)
+
+// Row is one addon of the list.
+type Row struct {
+	Repo, Mode        string
+	Installed, Latest string // as shown: short commit ids, tags; "-" for not installed
+	Kind              Kind
+	Folders           []string
+	Err               string
+}
+
+// Text is the status as words.
+func (r Row) Text() string {
+	switch r.Kind {
+	case UpToDate:
+		return "up to date"
+	case Update:
+		return "update -> " + r.Latest
+	case NotForClient:
+		return "not for this client"
+	case Failed:
+		return "error: " + r.Err
+	}
+	return "not checked"
+}
+
+// target finds a client and what the install of it needs.
+type target struct {
+	view client.View
+	sess *install.Session
+}
+
+func (s *Service) target(key string) (*target, error) {
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := root.Clients(config.Selector{})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range refs {
+		if r.Key() != key {
+			continue
+		}
+		v := client.Resolve(r)
+		if v.Err != nil {
+			return nil, v.Err
+		}
+		sess, err := install.OpenSession(state.New(s.Paths.State), key)
+		if err != nil {
+			return nil, err
+		}
+		return &target{v, sess}, nil
+	}
+	return nil, fmt.Errorf("no client %q in the config", key)
+}
+
+func rowFromState(a config.Addon, sess *install.Session) Row {
+	e, _ := sess.Get(a.Repo)
+	r := Row{Repo: a.Repo, Mode: a.Mode, Installed: install.Short(e.Version), Latest: "", Folders: e.Folders}
+	if e.Incompatible != "" {
+		r.Kind = NotForClient
+	}
+	return r
+}
+
+// Rows is the addon list of a client as it stands on disk; nothing is asked of GitHub.
+func (s *Service) Rows(key string) ([]Row, error) {
+	t, err := s.target(key)
+	if err != nil {
+		return nil, err
+	}
+	addons := t.view.Ref.Prefix.Addons
+	rows := make([]Row, len(addons))
+	for i, a := range addons {
+		rows[i] = rowFromState(a, t.sess)
+	}
+	return rows, nil
+}
+
+// checkWidth is how many addons are looked up at once.
+const checkWidth = 8
+
+// Check asks GitHub about every addon of a client. An addon that could not be looked up is a Failed
+// row, not a failure of the whole call.
+func (s *Service) Check(ctx context.Context, key string) ([]Row, error) {
+	t, err := s.target(key)
+	if err != nil {
+		return nil, err
+	}
+	addons := t.view.Ref.Prefix.Addons
+	rows := make([]Row, len(addons))
+	inst := install.New(s.Source)
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, checkWidth)
+	for i, a := range addons {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			rows[i] = checkOne(ctx, inst, t.sess, a)
+		}()
+	}
+	wg.Wait()
+	return rows, ctx.Err()
+}
+
+func checkOne(ctx context.Context, inst *install.Installer, sess *install.Session, a config.Addon) Row {
+	r := rowFromState(a, sess)
+	st, err := inst.Check(ctx, sess, a)
+	if err != nil {
+		first, _, _ := strings.Cut(err.Error(), "\n")
+		r.Kind, r.Err = Failed, first
+		return r
+	}
+	r.Latest = install.Short(st.Latest)
+	switch {
+	case r.Kind == NotForClient && st.UpToDate():
+	case st.UpToDate():
+		r.Kind = UpToDate
+	default:
+		r.Kind = Update
+	}
+	return r
+}
+
+// Report is what an update did.
+type Report struct {
+	Updated      []string // the addons that were changed
+	NotForClient []string
+	Failed       []string // "repo: why"
+}
+
+// Summary is the report as one line.
+func (r Report) Summary() string {
+	parts := []string{fmt.Sprintf("%d updated", len(r.Updated))}
+	if n := len(r.NotForClient); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d not for this client", n))
+	}
+	if n := len(r.Failed); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed: %s", n, r.Failed[0]))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// Update installs what is new in a client: the addons named in repos, or all of them if repos is
+// empty. A failure of one addon does not stop the others.
+func (s *Service) Update(ctx context.Context, key string, repos []string, force bool) (Report, error) {
+	var rep Report
+	t, err := s.target(key)
+	if err != nil {
+		return rep, err
+	}
+	want := map[string]bool{}
+	for _, r := range repos {
+		want[strings.ToLower(r)] = true
+	}
+	inst := install.New(s.Source)
+	tg := install.Target{AddonsDir: t.view.AddonsDir, Interface: t.view.Interface, Flavor: t.view.Flavor}
+	for _, a := range t.view.Ref.Prefix.Addons {
+		if len(want) > 0 && !want[strings.ToLower(a.Repo)] {
+			continue
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		res, err := inst.Install(ctx, t.sess, a, tg, force)
+		var ie *install.IncompatibleError
+		switch {
+		case errors.As(err, &ie):
+			rep.NotForClient = append(rep.NotForClient, a.Repo)
+		case err != nil:
+			first, _, _ := strings.Cut(err.Error(), "\n")
+			rep.Failed = append(rep.Failed, a.Repo+": "+first)
+		case res.Outcome == install.Updated:
+			rep.Updated = append(rep.Updated, a.Repo)
+		case res.Outcome == install.NotForClient:
+			rep.NotForClient = append(rep.NotForClient, a.Repo)
+		}
+	}
+	return rep, ctx.Err()
+}
+
+// ------------------------------------------------------------------ choice ---
+
+// choiceFile remembers which client the window had open.
+func (s *Service) choiceFile() string { return filepath.Join(filepath.Dir(s.Paths.State), "ui.json") }
+
+type choice struct {
+	Client string `json:"client"`
+}
+
+// Choose gives the client to open: the one chosen last time if it is still there and can be used,
+// otherwise the first usable one. "" means there is none.
+func (s *Service) Choose(clients []Client) string {
+	var saved choice
+	if b, err := os.ReadFile(s.choiceFile()); err == nil {
+		_ = json.Unmarshal(b, &saved) // a damaged file is the same as none
+	}
+	first := ""
+	for _, c := range clients {
+		if c.Err != "" {
+			continue
+		}
+		if c.Key == saved.Client {
+			return c.Key
+		}
+		if first == "" {
+			first = c.Key
+		}
+	}
+	return first
+}
+
+// Remember saves the chosen client for next time.
+func (s *Service) Remember(key string) error {
+	b, err := json.Marshal(choice{key})
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(s.choiceFile(), append(b, '\n'), 0o644)
+}
