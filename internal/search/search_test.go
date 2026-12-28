@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ type fake struct {
 	repoErr  map[string]error         // query -> error
 	code     []github.CodeHit
 	codeErr  error
+	lastCode string // the last query of a code search
 	details  map[string]github.Repo
 	trees    map[string][]github.TreeEntry
 	treeErr  map[string]error
@@ -40,7 +42,8 @@ func (f *fake) SearchRepos(_ context.Context, q string, _ int, _ bool) ([]github
 	f.queries = append(f.queries, q)
 	return f.repos[q], f.repoErr[q]
 }
-func (f *fake) SearchCode(context.Context, string) ([]github.CodeHit, error) {
+func (f *fake) SearchCode(_ context.Context, q string) ([]github.CodeHit, error) {
+	f.lastCode = q
 	return f.code, f.codeErr
 }
 func (f *fake) GetRepo(_ context.Context, r string) (github.Repo, error) {
@@ -497,5 +500,35 @@ func TestInspectAllKeepsTheOrderAndTellsTheProgress(t *testing.T) {
 	})
 	if len(infos) != 3 || infos[0].Repo != "o/a" || infos[2].Repo != "o/c" || last != 3 {
 		t.Fatalf("%+v %d", infos, last)
+	}
+}
+
+func TestFindByFolderKnowsTheTocOfEachVersionOfTheGame(t *testing.T) {
+	f := &fake{
+		code: []github.CodeHit{
+			{Repo: "g/Magic-Eraser", Path: "MagicEraser_Vanilla.toc"},            // the repository is the folder
+			{Repo: "h/Pack", Path: "MagicEraser/MagicEraser-Mainline.toc"},       // in a folder of that name
+			{Repo: "i/Other", Path: "MagicEraser_Extras/MagicEraser_Extras.toc"}, // another addon
+			{Repo: "j/Longer", Path: "MagicEraserPlus.toc"},                      // another name
+			{Repo: "k/Elsewhere", Path: "Stuff/MagicEraser_TBC.toc"},             // in a folder of another name
+			{Repo: "l/Words", Path: "MagicEraser_Some Words.toc"},                // not a version suffix
+			{Repo: "m/Long", Path: "MagicEraser_ThirteenChars1.toc"},             // too long to be one
+			{Repo: "n/Plain", Path: "MAGICERASER.TOC"},                           // the case is no matter
+		},
+		details: map[string]github.Repo{
+			"g/Magic-Eraser": {FullName: "g/Magic-Eraser"}, "h/Pack": {FullName: "h/Pack"}, "n/Plain": {FullName: "n/Plain"},
+		},
+	}
+	hits, _, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "MagicEraser")
+	var got []string
+	for _, h := range hits {
+		got = append(got, h.Repo.FullName)
+	}
+	sort.Strings(got)
+	if err != nil || strings.Join(got, ",") != "g/Magic-Eraser,h/Pack,n/Plain" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if f.lastCode != "filename:MagicEraser extension:toc" {
+		t.Errorf("the query: %q", f.lastCode)
 	}
 }

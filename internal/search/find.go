@@ -312,7 +312,9 @@ func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, bool
 	if !folderName.MatchString(folder) {
 		return nil, false, nil
 	}
-	code, err := s.Src.SearchCode(ctx, "filename:"+folder+".toc")
+	// "filename:X extension:toc" finds X.toc and also X_Vanilla.toc, X-Mainline.toc and the like: an
+	// addon with a .toc for each version of the game has none that is just X.toc
+	code, err := s.Src.SearchCode(ctx, "filename:"+folder+" extension:toc")
 	if err != nil {
 		return nil, false, err
 	}
@@ -320,7 +322,7 @@ func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, bool
 	var names []string
 	for _, h := range code {
 		k := strings.ToLower(h.Repo)
-		if seen[k] || !strings.EqualFold(path.Base(h.Path), folder+".toc") || !strings.EqualFold(path.Base(path.Dir(h.Path)), folder) {
+		if seen[k] || !tocOfFolder(h.Path, folder) {
 			continue
 		}
 		seen[k] = true
@@ -343,6 +345,47 @@ func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, bool
 		hits, complete = hits[:maxFolderHits], false
 	}
 	return hits, complete && dropped == 0, nil
+}
+
+// tocOfFolder says whether a .toc at this path in a repository belongs to the addon folder: it is
+// named for the folder (X.toc, or X_Vanilla.toc / X-Mainline.toc for one version of the game), and
+// it is either in a folder of that name or at the top of the repository (which is then the folder,
+// packaged under that name).
+func tocOfFolder(p, folder string) bool {
+	if !tocNamed(path.Base(p), folder) {
+		return false
+	}
+	dir := path.Dir(p)
+	return dir == "." || strings.EqualFold(path.Base(dir), folder)
+}
+
+// tocNamed says whether a file name is folder.toc or folder_Suffix.toc / folder-Suffix.toc, where
+// the suffix is a short word (the game version the file is for).
+func tocNamed(name, folder string) bool {
+	stem, ok := cutSuffixFold(name, ".toc")
+	if !ok || len(stem) < len(folder) || !strings.EqualFold(stem[:len(folder)], folder) {
+		return false
+	}
+	rest := stem[len(folder):]
+	if rest == "" {
+		return true
+	}
+	if (rest[0] != '_' && rest[0] != '-') || len(rest) < 2 || len(rest) > 12 {
+		return false
+	}
+	for _, r := range rest[1:] {
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func cutSuffixFold(s, suffix string) (string, bool) {
+	if len(s) < len(suffix) || !strings.EqualFold(s[len(s)-len(suffix):], suffix) {
+		return s, false
+	}
+	return s[:len(s)-len(suffix)], true
 }
 
 const (
