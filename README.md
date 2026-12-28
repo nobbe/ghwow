@@ -26,9 +26,14 @@ trademark of Blizzard Entertainment.*
 - **Sync between computers** through a private GitHub repository (or a folder that Syncthing or
   Nextcloud keeps in step): the addon list, the program's settings, and, if you want, the addons' own
   settings (`SavedVariables`). That covers addons you installed by hand too: they are listed under
-  *My addons* marked "not on GitHub" (ghwow never updates or removes them), and their settings follow
+  *My addons* marked "no GitHub source known" (ghwow never updates or removes them), and their settings follow
   you to the clients that have them. When the addon's own `.toc` points to a GitHub repository
-  (`X-Website` and the like), the open line offers *Add owner/repo from GitHub*. If an addon you add would replace a folder ghwow did not install
+  (`X-Website` and the like) and that repository has the addon's folder, ghwow adds it by itself when
+  the window opens (you must be logged in to GitHub; it says so on the status line and in
+  `ghwow.log`): the addon itself tells where it comes from. Otherwise ghwow looks on GitHub for
+  repositories with a folder of the same name and offers them under *Find it on GitHub ...*; a name
+  found that way is never added without you pressing *Add*, because anyone can publish a repository
+  with any name. If an addon you add would replace a folder ghwow did not install
   (one you put there by hand, or another addon's), nothing is changed until you say so: the window asks,
   and `ghwow add` / `ghwow update` need `--overwrite`.
 - **Remove** an addon from the list and from the disk.
