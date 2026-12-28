@@ -61,7 +61,7 @@ func (e *APIError) Error() string {
 		if !e.Reset.IsZero() {
 			when = " (resets " + e.Reset.Local().Format("15:04") + ")"
 		}
-		return fmt.Sprintf("GitHub %s: rate limit reached%s; log in with `gh auth login` or set GITHUB_TOKEN for a higher limit", e.Path, when)
+		return fmt.Sprintf("GitHub %s: rate limit reached%s; try again then (not logged in? `ghwow auth login` gives a much higher limit)", e.Path, when)
 	}
 	s := fmt.Sprintf("GitHub %s: HTTP %d %s", e.Path, e.Status, http.StatusText(e.Status))
 	if e.Message != "" && !strings.EqualFold(e.Message, http.StatusText(e.Status)) {

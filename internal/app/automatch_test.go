@@ -91,29 +91,53 @@ func TestAutoMatchAddsWhatTheTocProvesAndOffersTheRest(t *testing.T) {
 	}
 }
 
-func TestAutoMatchOnlyOffersWhatASearchFinds(t *testing.T) {
+func TestAutoMatchNeverSearches(t *testing.T) {
 	e := newEnv(t)
 	e.finding()
-	e.s.Finder = searchable{&finder{}}
+	f := &counting{finder: &finder{}}
+	e.s.Finder = f
 	e.s.Whence = func(context.Context) string { return "gh" }
-	// o/new brings a folder called New, but nothing in the .toc says so: it is offered, not added
+	// o/new brings a folder called New, but nothing says so: ghwow leaves it to the person's button
 	e.localAddon("New", "## Title: New\n## Author: o\n")
 	got, err := e.s.AutoMatch(context.Background(), "p/forever")
-	if err != nil || len(got.Added) != 0 || got.Maybe != 1 {
-		t.Fatalf("%+v %v", got, err)
+	if err != nil || len(got.Added) != 0 || f.searches != 0 {
+		t.Fatalf("%+v %v, %d searches", got, err, f.searches)
 	}
 	root, _ := config.Load(e.s.Paths.Config)
 	if hasAddon(root.Prefixes[0].Addons, "o/new") {
-		t.Fatal("a name found by a search is never added unasked")
+		t.Fatal("a name is never added unasked")
 	}
 }
 
-func TestAutoMatchStopsWhenGitHubSaysNo(t *testing.T) {
+// counting counts the searches that are made, which have the small quota.
+type counting struct {
+	*finder
+	searches int
+}
+
+func (c *counting) SearchRepos(ctx context.Context, q string, n int, b bool) ([]github.Repo, error) {
+	c.searches++
+	return c.finder.SearchRepos(ctx, q, n, b)
+}
+
+func (c *counting) SearchCode(ctx context.Context, q string) ([]github.CodeHit, error) {
+	c.searches++
+	return c.finder.SearchCode(ctx, q)
+}
+
+// limited is GitHub when the rate limit is used up.
+type limited struct{ *finder }
+
+func (limited) GetRepo(context.Context, string) (github.Repo, error) {
+	return github.Repo{}, &github.APIError{Status: 403, Limited: true}
+}
+
+func TestAutoMatchStopsWhenTheLimitIsUsedUp(t *testing.T) {
 	e := newEnv(t)
 	e.finding()
-	e.s.Finder = &finder{failSearch: errString("rate limit")}
+	e.s.Finder = limited{&finder{}}
 	e.s.Whence = func(context.Context) string { return "gh" }
-	e.localAddon("New", "## Title: New\n## Author: o\n")
+	e.localAddon("New", "## Title: New\n## X-Website: https://github.com/o/new\n")
 	if got, err := e.s.AutoMatch(context.Background(), "p/forever"); err != nil || got.Summary() != "" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -133,9 +157,8 @@ func TestAutoMatchSummaryTellsWhatHappened(t *testing.T) {
 		want string
 	}{
 		{AutoMatched{}, ""},
-		{AutoMatched{Maybe: 2}, "2 addon(s) may be on GitHub"},
 		{AutoMatched{Added: []string{"a/b"}}, "Added a/b from GitHub"},
-		{AutoMatched{Added: []string{"a/b", "c/d"}, Maybe: 1}, "a/b, c/d from GitHub (the addon's .toc or your other clients' lists say it comes from there). 1 more"},
+		{AutoMatched{Added: []string{"a/b", "c/d"}}, "a/b, c/d from GitHub (the addon's .toc or your other clients' lists say it comes from there)."},
 	} {
 		if got := c.a.Summary(); !strings.Contains(got, c.want) || (c.want == "") != (got == "") {
 			t.Errorf("%q: %q", c.want, got)

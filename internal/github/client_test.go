@@ -111,7 +111,7 @@ func TestErrors(t *testing.T) {
 		{"retry after", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", "30")
 			w.WriteHeader(429)
-		}, "rate limit reached; log in", true, 429},
+		}, "rate limit reached; try again then", true, 429},
 		{"plain 403", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			io.WriteString(w, `{"message":"Resource not accessible"}`)

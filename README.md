@@ -30,8 +30,8 @@ trademark of Blizzard Entertainment.*
   you to the clients that have them. When the addon's own `.toc` points to a GitHub repository
   (`X-Website` and the like) and that repository has the addon's folder, ghwow adds it by itself when
   the window opens (or, when the .toc says nothing, the same repository is on the list of another client of yours, which the sync brings; you must be logged in to GitHub; it says so on the status line and in
-  `ghwow.log`): the addon itself tells where it comes from. Otherwise ghwow looks on GitHub for
-  repositories with a folder of the same name and offers them under *Find it on GitHub ...*; a name
+  `ghwow.log`): the addon itself tells where it comes from. Otherwise you press *Find it on GitHub ...* on the addon, and ghwow searches for
+  repositories with a folder of the same name and offers them (it does not search by itself: GitHub gives searches a small quota); a name
   found that way is never added without you pressing *Add*, because anyone can publish a repository
   with any name. If an addon you add would replace a folder ghwow did not install
   (one you put there by hand, or another addon's), nothing is changed until you say so: the window asks,

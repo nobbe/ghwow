@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"ghwow/internal/config"
+	"ghwow/internal/github"
 )
 
 const (
@@ -21,7 +23,6 @@ const (
 // AutoMatched is what AutoMatch did.
 type AutoMatched struct {
 	Added []string // the repositories that were added, for addons that were not from GitHub
-	Maybe int      // addons for which GitHub has repositories that may be the source: the person decides
 }
 
 // Proven is the repository the addon's own .toc points to (X-Website, X-GitHub and the like), or, if
@@ -41,10 +42,11 @@ func Proven(f Found, r Row) bool {
 }
 
 // AutoMatch looks for the source of the addons that are not from GitHub. An addon whose .toc points
-// to a repository that has the folder is added at once (see Proven). For the others it looks on
-// GitHub and counts the ones that may have a source, for the person to look at. It does so only for
-// a user who is logged in (without that GitHub's limits are too small), at most matchRows addons a
-// time and each one only every matchRetry.
+// to a repository that has the folder is added at once (see Proven). For the others it does
+// nothing: searching GitHub for them is the person's button, because a search costs much of the
+// small quota that GitHub gives searches (30 a minute) and the window's own searches need it.
+// It does so only for a user who is logged in (without that GitHub's limits are too small), at most
+// matchRows addons a time and each one only every matchRetry.
 func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error) {
 	var out AutoMatched
 	if s.Whence == nil || s.Whence(ctx) == "" || s.Finder == nil {
@@ -73,43 +75,41 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 	return out, s.rememberMatched(tried)
 }
 
-// settle adds the addon's source if its .toc proves it, else counts it as one that may be on GitHub.
-// Only an error that makes more asking pointless is returned.
+// settle adds the addon's source if its .toc or the person's other lists prove it.
 func (s *Service) settle(ctx context.Context, key string, r Row, rows []Row, taken map[string]bool, out *AutoMatched) error {
 	// what the .toc points to, and what the person has put on the list of another client: their own
 	// choice says where an addon with this folder comes from, as the .toc does
 	for _, c := range s.pointers(key, r) {
-		guess := c.repo
-		r.Guess = guess
-		f, err := s.Lookup(ctx, key, guess)
+		r.Guess = c.repo
+		f, err := s.Lookup(ctx, key, c.repo)
 		if err == nil && Proven(f, r) {
-			// the repository brings more folders than this one (the modules of a suite): the ones the
-			// person has by hand are the same addon, so they are replaced together
-			with := withFolders(f, rows, taken)
-			if err := s.AddFound(ctx, key, f.Info, with); err != nil {
-				s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
-				return nil
-			}
-			s.Log.Printf("match %s: added %s (%s)", r.Repo, f.Repo, c.why)
-			for _, d := range with {
-				taken[strings.ToLower(d)] = true
-			}
-			out.Added = append(out.Added, f.Repo)
+			s.addProven(ctx, key, r, f, c.why, rows, taken, out)
 			return nil
+		}
+		var ae *github.APIError
+		if errors.As(err, &ae) && ae.Limited {
+			return err // asking more would only use up what is left
 		}
 		if err != nil && !isStatus(err, http.StatusNotFound) {
 			s.Log.Printf("match %s: %v", r.Repo, err)
 		}
 	}
-	r.Guess = ""
-	res, err := s.Match(ctx, key, r)
-	if err != nil {
-		return err
-	}
-	if len(res.All) > 0 {
-		out.Maybe++
-	}
 	return nil
+}
+
+// addProven adds the repository that was proven to be the source, together with the other local
+// folders it brings (the modules of a suite are the one addon, so they are replaced together).
+func (s *Service) addProven(ctx context.Context, key string, r Row, f Found, why string, rows []Row, taken map[string]bool, out *AutoMatched) {
+	with := withFolders(f, rows, taken)
+	if err := s.AddFound(ctx, key, f.Info, with); err != nil {
+		s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
+		return
+	}
+	s.Log.Printf("match %s: added %s (%s)", r.Repo, f.Repo, why)
+	for _, d := range with {
+		taken[strings.ToLower(d)] = true
+	}
+	out.Added = append(out.Added, f.Repo)
 }
 
 // withFolders are the folders of the local addons that the repository brings: those are replaced by
@@ -195,12 +195,8 @@ func (s *Service) rememberMatched(tried map[string]int64) error {
 // Summary is the message for the window about what AutoMatch did, "" if it did nothing.
 func (a AutoMatched) Summary() string {
 	switch {
-	case len(a.Added) > 0 && a.Maybe > 0:
-		return fmt.Sprintf("Added %s from GitHub (the addon's .toc or your other clients' lists say it comes from there). %d more may be on GitHub: open them to see.", strings.Join(a.Added, ", "), a.Maybe)
 	case len(a.Added) > 0:
 		return fmt.Sprintf("Added %s from GitHub (the addon's .toc or your other clients' lists say it comes from there).", strings.Join(a.Added, ", "))
-	case a.Maybe > 0:
-		return fmt.Sprintf("%d addon(s) may be on GitHub: open them and press Find it on GitHub.", a.Maybe)
 	}
 	return ""
 }
