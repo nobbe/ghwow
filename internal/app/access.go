@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"ghwow/internal/config"
@@ -50,6 +51,10 @@ type SyncCheck struct {
 	// InstallURL, when set, is the page where ghwow's GitHub App is installed on the repository: the
 	// login is the app's and the app cannot see the repository yet.
 	InstallURL string
+	// NewRepoURL, when the repository can be created, is GitHub's own page for a new repository
+	// with the name filled in and private chosen: the way for someone who would rather not let the
+	// app create it.
+	NewRepoURL string
 }
 
 // Problem says whether something is wrong that the user should hear about.
@@ -94,10 +99,12 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 		// either the repository is not there, or the app is not installed on it
 		out.State, out.InstallURL = SyncNoRepo, github.AppInstallURL
 		out.CanCreate = ownedBy(repo, acct.Login)
+		out.NewRepoURL = newRepoURL(repo, out.CanCreate)
 		out.Message = "ghwow's GitHub App cannot see " + repo + ". If it exists, install the app on that repository (and only that one); if not, create it (private) and then install the app on it."
 	case isStatus(err, http.StatusNotFound):
 		out.State = SyncNoRepo
 		out.CanCreate = ownedBy(repo, acct.Login)
+		out.NewRepoURL = newRepoURL(repo, out.CanCreate)
 		out.Message = repo + " does not exist (or " + acct.Login + " cannot see it)."
 	case err != nil:
 		out.State, out.Message = SyncUnknown, "Could not read "+repo+": "+firstLine(err)
@@ -109,6 +116,15 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 		out.State, out.Message = SyncReady, "Logged in as "+acct.Login+". "+repo+" is private and can be written to."
 	}
 	return out
+}
+
+// newRepoURL is GitHub's page for making the repository (private); "" for somebody else's.
+func newRepoURL(repo string, own bool) string {
+	if !own {
+		return ""
+	}
+	_, name, _ := strings.Cut(repo, "/")
+	return "https://github.com/new?visibility=private&name=" + url.QueryEscape(name)
 }
 
 func ownedBy(repo, login string) bool {

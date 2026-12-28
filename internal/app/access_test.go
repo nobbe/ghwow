@@ -95,7 +95,7 @@ func TestCheckSyncNeedsTheRepoScope(t *testing.T) {
 
 func TestCheckSyncMissingRepo(t *testing.T) {
 	f := &fakeAccess{acct: github.Account{Login: "Me"}, repoErr: apiErr(http.StatusNotFound)}
-	if c := syncService(t, "me/cfg", f).CheckSync(context.Background()); c.State != SyncNoRepo || !c.CanCreate {
+	if c := syncService(t, "me/cfg", f).CheckSync(context.Background()); c.State != SyncNoRepo || !c.CanCreate || !strings.Contains(c.NewRepoURL, "name=cfg") {
 		t.Fatalf("own account: %+v", c)
 	}
 	if c := syncService(t, "other/cfg", f).CheckSync(context.Background()); c.State != SyncNoRepo || c.CanCreate {
@@ -185,7 +185,10 @@ func TestAppLoginThatCannotSeeTheRepoMayInstallTheAppOrCreateTheRepo(t *testing.
 	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || !c.CanCreate || !strings.Contains(c.Message, "install the app") {
 		t.Fatalf("%+v", c)
 	}
-	if c = syncService(t, "other/cfg", f).CheckSync(context.Background()); c.CanCreate {
+	if c.NewRepoURL != "https://github.com/new?visibility=private&name=cfg" {
+		t.Errorf("the page for a new repository: %q", c.NewRepoURL)
+	}
+	if c = syncService(t, "other/cfg", f).CheckSync(context.Background()); c.CanCreate || c.NewRepoURL != "" {
 		t.Fatalf("somebody else's: %+v", c)
 	}
 	if err := s.CreateSyncRepo(context.Background()); err != nil || len(f.created) != 1 {

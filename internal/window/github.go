@@ -152,11 +152,16 @@ func (w *window) githubStatus() []ui.View {
 	if c.CanCreate {
 		buttons = append(buttons, ui.Button("Create private repo "+c.Repo).OnClick(w.createRepo))
 	}
+	if c.NewRepoURL != "" {
+		url := c.NewRepoURL
+		buttons = append(buttons, ui.Button("Create it on github.com").OnClick(func() { openPage(url) }))
+	}
 	if c.Problem() || g.err != "" {
 		buttons = append(buttons, ui.Button("Check again").OnClick(w.checkGitHub))
 	}
-	if len(buttons) > 0 {
-		out = append(out, ui.HBox(buttons...).Spacing(8))
+	// one under the other: there can be four, and the dialog is not wide
+	for _, b := range buttons {
+		out = append(out, ui.HBox(b))
 	}
 	return out
 }
