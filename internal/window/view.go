@@ -67,7 +67,8 @@ type window struct {
 	settingsOpen bool
 	settingsErr  string
 	gh           ghState // what the settings dialog knows about GitHub
-	autoUpdate   bool    // install the updates a check finds when a client is opened
+	welcome      welcomeState
+	autoUpdate   bool // install the updates a check finds when a client is opened
 	foundM       *foundModel
 	logoImg      image.Image
 	choices      *gui.SliceListModel[wui.DropDownItem]
@@ -92,6 +93,10 @@ func (w *window) start() {
 		return
 	}
 	w.started = true
+	if w.svc.NeedsSetup() {
+		w.beginSetup()
+		return
+	}
 	clients, err := w.svc.Clients()
 	if err != nil {
 		w.message = err.Error()
@@ -322,6 +327,9 @@ func (w *window) table() ui.View {
 }
 
 func (w *window) content() ui.View {
+	if w.welcome.on {
+		return w.welcomeView()
+	}
 	n := w.updates()
 	subtitle := fmt.Sprintf("%d addons", len(w.rows))
 	if n > 0 {
@@ -395,9 +403,6 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 	accent := fs.String("accent", "#5B8DEF", "accent colour, #rrggbb")
 	if err := fs.Parse(args); err != nil {
 		return err
-	}
-	if _, err := os.Stat(svc.Paths.Config); err != nil {
-		return fmt.Errorf("no config at %s - run `ghwow init --dir PATH` first", svc.Paths.Config)
 	}
 	installDesktop()
 	w := newWindow(svc)

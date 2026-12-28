@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"ghwow/internal/config"
 )
@@ -35,7 +34,7 @@ func (a *App) cmdInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := addClient(root, prefix, cl); err != nil {
+	if err := config.AddClient(root, prefix, cl); err != nil {
 		return err
 	}
 	if err := config.Save(a.Paths.Config, root); err != nil {
@@ -56,25 +55,4 @@ func (a *App) rootForInit(force bool) (*config.Root, error) {
 		return &config.Root{}, nil
 	}
 	return root, err
-}
-
-// addClient puts cl in the prefix of that name, making the prefix if there is none.
-func addClient(root *config.Root, prefix string, cl *config.Client) error {
-	for _, p := range root.Prefixes {
-		if !strings.EqualFold(p.Name, prefix) {
-			continue
-		}
-		for _, c := range p.Clients {
-			if c.AddonsDir == cl.AddonsDir {
-				return fmt.Errorf("%s is already configured in prefix %q", cl.AddonsDir, prefix)
-			}
-			if strings.EqualFold(c.Name, cl.Name) {
-				return fmt.Errorf("prefix %q already has a client named %q; pass --name", prefix, cl.Name)
-			}
-		}
-		p.Clients = append(p.Clients, cl)
-		return nil
-	}
-	root.Prefixes = append(root.Prefixes, &config.Prefix{Name: prefix, Clients: []*config.Client{cl}})
-	return nil
 }

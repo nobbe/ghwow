@@ -44,15 +44,18 @@ On Linux the first start puts an icon and a menu entry under `~/.local/share`.
 
 ## First use
 
-Create the config with the folder of the client's addons, then start the window:
+Start `ghwow`. With no config yet the window looks for your game itself (Wine and Lutris prefixes,
+Bottles, Proton, a Windows or macOS install), lists the clients it finds, and you tick the ones to
+manage. You can also type the folder of a client yourself.
+
+From the command line instead:
 
 ```
 ghwow init --dir "/path/to/World of Warcraft/_forever_/Interface/AddOns"
-ghwow
 ```
 
-The config is `~/.config/ghwow/addons.toml` and the state is kept under
-`~/.local/share/ghwow`. Choose a client with `--prefix NAME --client NAME`, or `--all`.
+The config is `~/.config/ghwow/addons.toml` and the state is kept under `~/.local/share/ghwow`.
+Choose a client with `--prefix NAME --client NAME`, or `--all`.
 
 ## Command line
 

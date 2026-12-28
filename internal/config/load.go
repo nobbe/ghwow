@@ -9,6 +9,15 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 )
 
+// ErrEmpty means the config has no prefix, or a prefix without a client: nothing to work on yet.
+var ErrEmpty = errors.New("no clients")
+
+// emptyError is a message that is also ErrEmpty.
+type emptyError string
+
+func (e emptyError) Error() string        { return string(e) }
+func (e emptyError) Is(target error) bool { return target == ErrEmpty }
+
 // ErrNotFound means there is no config file yet.
 var ErrNotFound = errors.New("no config")
 
@@ -28,6 +37,21 @@ func Load(path string) (*Root, error) {
 	return root, nil
 }
 
+// SyncOf reads just the [sync] section of the file, for a config that is otherwise not usable yet
+// (it has no client); the zero Sync if there is none or it cannot be read.
+func SyncOf(path string) Sync {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Sync{}
+	}
+	var raw map[string]any
+	if toml.Unmarshal(data, &raw) != nil {
+		return Sync{}
+	}
+	s, _ := parseSync(raw["sync"])
+	return s
+}
+
 // Parse reads and validates config text.
 func Parse(data []byte) (*Root, error) {
 	var raw map[string]any
@@ -39,7 +63,7 @@ func Parse(data []byte) (*Root, error) {
 	}
 	items, _ := raw["prefix"].([]any)
 	if len(items) == 0 {
-		return nil, errors.New("no [[prefix]] defined")
+		return nil, emptyError("no [[prefix]] defined")
 	}
 	root := &Root{}
 	seen := map[string]bool{}
@@ -92,7 +116,7 @@ func parsePrefix(v any) (*Prefix, error) {
 func parseClients(prefix string, v any) ([]*Client, error) {
 	items, _ := v.([]any)
 	if len(items) == 0 {
-		return nil, fmt.Errorf("prefix %q has no [[prefix.client]]", prefix)
+		return nil, emptyError(fmt.Sprintf("prefix %q has no [[prefix.client]]", prefix))
 	}
 	var out []*Client
 	seen := map[string]bool{}

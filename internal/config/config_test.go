@@ -262,3 +262,46 @@ func TestSyncSettingsSwitch(t *testing.T) {
 		t.Fatal("written")
 	}
 }
+
+func TestSyncOfAndErrEmpty(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.toml")
+	os.WriteFile(p, []byte("[sync]\nrepo = \"a/b\"\n"), 0o644)
+	if SyncOf(p).Repo != "a/b" {
+		t.Error("the sync section was not read")
+	}
+	if _, err := Load(p); !errors.Is(err, ErrEmpty) {
+		t.Errorf("no prefix: %v", err)
+	}
+	os.WriteFile(p, []byte("[[prefix]]\nname = \"p\"\n"), 0o644)
+	if _, err := Load(p); !errors.Is(err, ErrEmpty) {
+		t.Errorf("no client: %v", err)
+	}
+	if (SyncOf(filepath.Join(dir, "missing")) != Sync{}) {
+		t.Error("a missing file has no sync")
+	}
+	os.WriteFile(p, []byte("not [ toml"), 0o644)
+	if (SyncOf(p) != Sync{}) {
+		t.Error("a broken file has no sync")
+	}
+}
+
+func TestAddClient(t *testing.T) {
+	root := &Root{}
+	if err := AddClient(root, "bnet", &Client{Name: "retail", AddonsDir: "/a"}); err != nil || len(root.Prefixes) != 1 {
+		t.Fatalf("%v %+v", err, root)
+	}
+	// another client in the same prefix (the name of the prefix is not case sensitive)
+	if err := AddClient(root, "BNET", &Client{Name: "forever", AddonsDir: "/b"}); err != nil || len(root.Prefixes) != 1 || len(root.Prefixes[0].Clients) != 2 {
+		t.Fatalf("%v %+v", err, root.Prefixes[0])
+	}
+	if err := AddClient(root, "bnet", &Client{Name: "other", AddonsDir: "/a"}); err == nil || !strings.Contains(err.Error(), "already configured") {
+		t.Errorf("the same folder twice: %v", err)
+	}
+	if err := AddClient(root, "bnet", &Client{Name: "Retail", AddonsDir: "/c"}); err == nil || !strings.Contains(err.Error(), "already has a client named") {
+		t.Errorf("the same name twice: %v", err)
+	}
+	if err := AddClient(root, "other", &Client{Name: "retail", AddonsDir: "/d"}); err != nil || len(root.Prefixes) != 2 {
+		t.Errorf("a new prefix: %v", err)
+	}
+}
