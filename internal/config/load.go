@@ -145,6 +145,12 @@ func parseClient(prefix string, v any) (*Client, error) {
 	if c.Name == "" {
 		c.Name = ClientName(c.AddonsDir)
 	}
+	if a, has := t["account"].(string); has {
+		if !ValidAccount(a) {
+			return nil, fmt.Errorf("client %q in prefix %q: %q is not the name of an account folder", c.Name, prefix, a)
+		}
+		c.Account = a
+	}
 	if iv, has := t["interface"]; has {
 		n, isInt := iv.(int64)
 		if !isInt {

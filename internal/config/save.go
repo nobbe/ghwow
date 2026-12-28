@@ -47,6 +47,9 @@ func Marshal(r *Root) []byte {
 			if c.Interface != nil {
 				line("interface = %d", *c.Interface)
 			}
+			if c.Account != "" {
+				line("account = %s", quote(c.Account))
+			}
 			line("")
 		}
 		for _, a := range p.Addons {

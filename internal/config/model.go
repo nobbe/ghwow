@@ -58,6 +58,14 @@ type Client struct {
 	AddonsDir string
 	// Interface overrides the TOC number that is otherwise read from the client's own files.
 	Interface *int
+	// Account is the account folder (under WTF/Account) whose settings the sync takes, for a client
+	// that has several. It belongs to this computer: the account folders are named for the logins.
+	Account string
+}
+
+// ValidAccount says whether a name can be the name of an account folder: one name, not a path.
+func ValidAccount(name string) bool {
+	return name != "" && len(name) <= 100 && !strings.HasPrefix(name, ".") && !strings.ContainsAny(name, "/\\:\x00\n\r\"") && name != "SavedVariables"
 }
 
 // Addon is one entry of a prefix's addon list. The JSON tags are for the sync files and the

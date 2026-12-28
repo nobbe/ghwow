@@ -74,7 +74,8 @@ type window struct {
 	foundM        *foundModel
 	logoImg       image.Image
 	choices       *gui.SliceListModel[wui.DropDownItem]
-	opened        map[string]bool // lines that are open: the whole text is shown
+	accountDD     map[string]*gui.SliceListModel[wui.DropDownItem] // the account folders of the settings, by client
+	opened        map[string]bool                                  // lines that are open: the whole text is shown
 	pics          map[string]image.Image
 	stars         map[string]app.RepoStars // of the installed addons, when they are known
 	matched       map[string]bool          // the clients for which the source of local addons was looked for this session
@@ -89,7 +90,7 @@ type window struct {
 func newWindow(svc *app.Service) *window {
 	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
-		matched: map[string]bool{},
+		matched: map[string]bool{}, accountDD: map[string]*gui.SliceListModel[wui.DropDownItem]{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
 	w.foundM.ready = func() bool { return w.more && !w.busy && w.current != "" }
 	w.foundM.fetch = w.loadMore
