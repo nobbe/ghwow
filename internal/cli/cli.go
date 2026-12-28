@@ -15,6 +15,7 @@ import (
 	"ghwow/internal/github"
 	"ghwow/internal/install"
 	"ghwow/internal/lutris"
+	"ghwow/internal/search"
 	"ghwow/internal/syncer"
 )
 
@@ -36,6 +37,10 @@ type App struct {
 	Access func(ctx context.Context) string
 	// GUI opens the window and returns when it is closed; nil in a program built without one.
 	GUI func(ctx context.Context, args []string) error
+	// Search and Stars are GitHub's search and starring, for `search`, `star` and `unstar`; nil
+	// leaves them out.
+	Search search.Source
+	Stars  search.Stars
 	// Procs lists the programs that run, for `watch`; nil means this system cannot be watched.
 	Procs func() ([]string, error)
 	// HasDisplay says whether a window can be shown (not so over ssh); nil means no.
@@ -70,6 +75,8 @@ commands:
   list                    show the configured addons of each client
   watch                   bring the addons up to date when Battle.net starts and send the settings up when the
                           game closes (the window does this too while it is open)
+  search WORDS            find addons on GitHub for a client (--install 1,3 adds some of what it finds)
+  star REPO...            star addons you like on GitHub (unstar takes the star away)
   gui                     the window (what ghwow does when started without a command, if it can show one)
   check [names]           show what is new, change nothing (the default without a window)
   update [names]          update all (or the named) addons
@@ -127,6 +134,12 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdPostexit(ctx, rest)
 	case "prelaunch":
 		err = a.cmdPrelaunch(ctx, rest)
+	case "search":
+		err = a.cmdSearch(ctx, rest)
+	case "star":
+		err = a.cmdStar(ctx, rest, true)
+	case "unstar":
+		err = a.cmdStar(ctx, rest, false)
 	case "watch":
 		err = a.cmdWatch(ctx, rest)
 	case "gui":

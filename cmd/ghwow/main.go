@@ -84,7 +84,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},
-		Source: src, HasDisplay: hasDisplay, Procs: watch.Snapshot,
+		Source: src, Search: src, Stars: src, HasDisplay: hasDisplay, Procs: watch.Snapshot,
 		Access: func(ctx context.Context) string {
 			src, _ := github.Where(ctx, gh, login)
 			if src == github.FromNone {
@@ -94,7 +94,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		},
 	}
 	// The window keeps watching for Battle.net and the game while it is open.
-	a.GUI = guiFor(&app.Service{Paths: paths, Source: src}, func(ctx context.Context) { _ = a.Watch(ctx) })
+	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }
 

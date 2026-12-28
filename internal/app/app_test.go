@@ -1,8 +1,10 @@
 package app
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"os"
@@ -14,13 +16,15 @@ import (
 	"ghwow/internal/config"
 	"ghwow/internal/github"
 	"ghwow/internal/lock"
+	"ghwow/internal/search"
 )
 
 type fake struct {
-	sha     map[string]string
-	release map[string]github.Release
-	assets  map[int64][]byte
-	fail    map[string]error
+	tarballs map[string][]byte
+	sha      map[string]string
+	release  map[string]github.Release
+	assets   map[int64][]byte
+	fail     map[string]error
 }
 
 func (f *fake) DefaultBranch(_ context.Context, r string) (string, error) { return "main", f.fail[r] }
@@ -35,7 +39,10 @@ func (f *fake) LatestRelease(_ context.Context, r string) (github.Release, error
 	}
 	return rel, nil
 }
-func (f *fake) Tarball(context.Context, string, string) ([]byte, error) {
+func (f *fake) Tarball(_ context.Context, r, _ string) ([]byte, error) {
+	if b, ok := f.tarballs[r]; ok {
+		return b, nil
+	}
 	return nil, errors.New("no tarball")
 }
 func (f *fake) ReleaseAsset(_ context.Context, _ string, id int64) ([]byte, error) {
@@ -274,4 +281,174 @@ func TestUpdateWaitsForAnotherRunAndGivesUp(t *testing.T) {
 	if rep, err := e.s.Update(context.Background(), "p/forever", []string{"O/A"}, false); err != nil || len(rep.Updated) != 1 {
 		t.Fatalf("%+v %v", rep, err)
 	}
+}
+
+// finder is GitHub's search with two repositories: one with an addon for forever, one without.
+type finder struct{ failSearch error }
+
+func (f *finder) SearchRepos(context.Context, string, int, bool) ([]github.Repo, error) {
+	return []github.Repo{
+		{FullName: "o/new", Name: "new", DefaultBranch: "main", Stars: 40, Description: "wow addon"},
+		{FullName: "o/a", Name: "a", DefaultBranch: "main", Stars: 9, Description: "wow addon"},
+		{FullName: "o/old", Name: "old", DefaultBranch: "main", Stars: 1, Description: "wow addon"},
+	}, f.failSearch
+}
+func (f *finder) SearchCode(context.Context, string) ([]github.CodeHit, error) {
+	return nil, errors.New("x")
+}
+func (f *finder) GetRepo(context.Context, string) (github.Repo, error) {
+	return github.Repo{}, errors.New("x")
+}
+func (f *finder) Tree(_ context.Context, r, _ string) ([]github.TreeEntry, error) {
+	n := strings.ToUpper(r[2:3]) + r[3:]
+	return []github.TreeEntry{{Path: n + "/" + n + ".toc", Type: "blob"}}, nil
+}
+func (f *finder) RawFile(_ context.Context, r, _, _ string) ([]byte, error) {
+	if r == "o/old" {
+		return []byte("## Interface: 11508\n"), nil
+	}
+	return []byte("## Interface: 16001\n"), nil
+}
+func (f *finder) LatestRelease(context.Context, string) (github.Release, error) {
+	return github.Release{}, &github.APIError{Status: 404}
+}
+
+type stars struct {
+	set map[string]bool
+	err error
+}
+
+func (s *stars) Starred(context.Context, int) (map[string]bool, error) { return s.set, s.err }
+func (s *stars) Star(_ context.Context, r string) error {
+	s.set[strings.ToLower(r)] = true
+	return s.err
+}
+func (s *stars) Unstar(_ context.Context, r string) error {
+	delete(s.set, strings.ToLower(r))
+	return s.err
+}
+
+func (e *env) finding() *stars {
+	st := &stars{set: map[string]bool{"o/new": true}}
+	e.s.Finder, e.s.Starring = &finder{}, st
+	e.s.Paths.Cache = filepath.Join(e.dir, "cache")
+	return st
+}
+
+func TestSearchShowsWhatFitsMarksStarsAndInstalled(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	found, hidden, err := e.s.Search(context.Background(), "p/forever", "fine", false)
+	if err != nil || len(found) != 2 || hidden != 1 {
+		t.Fatalf("%+v %d %v", found, hidden, err)
+	}
+	if found[0].Repo != "o/new" || !found[0].Starred || found[0].Installed || found[0].Stars != 40 {
+		t.Fatalf("%+v", found[0])
+	}
+	if found[1].Repo != "o/a" || found[1].Starred || !found[1].Installed {
+		t.Fatalf("already on the list: %+v", found[1])
+	}
+	e.s.Starring = nil
+	if found, _, _ := e.s.Search(context.Background(), "p/forever", "fine", true); found[0].Starred {
+		t.Fatal("no marks without starring")
+	}
+	e.s.Starring = &stars{set: map[string]bool{}, err: errors.New("no login")}
+	if found, _, err := e.s.Search(context.Background(), "p/forever", "fine", true); err != nil || found[0].Starred {
+		t.Fatalf("a failing star list is no failing search: %v", err)
+	}
+}
+
+func TestSearchErrors(t *testing.T) {
+	e := newEnv(t)
+	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", false); err == nil {
+		t.Fatal("no finder")
+	}
+	e.finding()
+	for _, key := range []string{"p/nope", "p/broken"} {
+		if _, _, err := e.s.Search(context.Background(), key, "x", false); err == nil {
+			t.Fatalf("%s", key)
+		}
+	}
+	e.s.Finder = &finder{failSearch: errors.New("rate limit")}
+	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", true); err == nil {
+		t.Fatal("a failed search says so")
+	}
+	e.s.Paths.Config += ".missing"
+	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", true); err == nil {
+		t.Fatal("no config")
+	}
+}
+
+func TestAddFoundInstallsAndPutsItOnTheList(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
+	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
+	found, _, _ := e.s.Search(context.Background(), "p/forever", "x", false)
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, "f", "New")); err != nil {
+		t.Fatal("installed")
+	}
+	root, _ := config.Load(e.s.Paths.Config)
+	if !hasAddon(root.Prefixes[0].Addons, "o/new") {
+		t.Fatal("it is on the list")
+	}
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info); err == nil || !strings.Contains(err.Error(), "already") {
+		t.Fatalf("twice: %v", err)
+	}
+	e.f.fail["o/gone"] = errors.New("gone")
+	for _, tc := range []struct {
+		key  string
+		info search.Info
+	}{{"p/nope", found[0].Info}, {"p/broken", found[0].Info}, {"p/forever", search.Info{Repo: "bad", Mode: "main"}}, {"p/forever", search.Info{Repo: "o/gone", Mode: "main", Branch: "main"}}} {
+		if err := e.s.AddFound(context.Background(), tc.key, tc.info); err == nil {
+			t.Fatalf("%+v", tc)
+		}
+	}
+	e.s.Paths.Config += ".missing"
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info); err == nil {
+		t.Fatal("no config")
+	}
+}
+
+func hasAddon(list []config.Addon, repo string) bool {
+	for _, a := range list {
+		if a.Repo == repo {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSetStar(t *testing.T) {
+	e := newEnv(t)
+	if err := e.s.SetStar(context.Background(), "o/a", true); err == nil {
+		t.Fatal("no starring here")
+	}
+	st := e.finding()
+	if err := e.s.SetStar(context.Background(), "O/A", true); err != nil || !st.set["o/a"] {
+		t.Fatalf("%v %v", err, st.set)
+	}
+	if err := e.s.SetStar(context.Background(), "o/a", false); err != nil || st.set["o/a"] {
+		t.Fatalf("%v %v", err, st.set)
+	}
+}
+
+func tarOf(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var raw bytes.Buffer
+	tw := tar.NewWriter(&raw)
+	tw.WriteHeader(&tar.Header{Name: "top/", Typeflag: tar.TypeDir, Mode: 0o755})
+	for n, body := range files {
+		tw.WriteHeader(&tar.Header{Name: "top/" + n, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))})
+		tw.Write([]byte(body))
+	}
+	tw.Close()
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write(raw.Bytes())
+	zw.Close()
+	return gz.Bytes()
 }

@@ -48,11 +48,15 @@ type window struct {
 	busy    bool
 	started bool
 	rowsM   rowModel
+	finding bool // the search is shown instead of the client's addons
+	query   string
+	found   []app.Found
+	foundM  foundModel
 	choices *gui.SliceListModel[wui.DropDownItem]
 }
 
 func newWindow(svc *app.Service) *window {
-	return &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)},
+	return &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(),
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
 }
 
@@ -234,16 +238,29 @@ func (w *window) content() ui.View {
 			ui.VBox(ui.Label("Addons"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(2).MainWeight(1),
 			wui.DropDown(w.choices).Selected(w.selected()).Placeholder("Client").MinWidth(220).OnSelected(w.choose),
 		).Spacing(12).CrossAlign(layout.CrossCenter),
+		w.modeBar(),
+		w.body(n),
+		ui.Label(w.message).Style(msgStyle),
+	).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
+}
+
+// body is what is under the mode bar: the client's addons or the search.
+func (w *window) body(updates int) ui.View {
+	if w.finding {
+		return ui.VBox(w.findBar(),
+			ui.VBox(w.foundTable()).Padding(2).Style(modern.Card).MainWeight(1).CrossAlign(layout.CrossStretch),
+		).Spacing(12).MainWeight(1).CrossAlign(layout.CrossStretch)
+	}
+	return ui.VBox(
 		ui.HBox(
 			ui.TextInput().Text(w.filter).Placeholder("Filter addons").MainWeight(1).
 				OnText(func(s string) { w.filter = s; w.rowsM.SetItems(w.shown()) }),
 			ui.Button("Check").Enabled(!w.busy && w.current != "").OnClick(w.check),
 			ui.Button().Content(ui.Label("Update all").Style(modern.PrimaryContent)).Style(modern.Primary).
-				Enabled(!w.busy && n > 0).OnClick(w.update),
+				Enabled(!w.busy && updates > 0).OnClick(w.update),
 		).Spacing(8).CrossAlign(layout.CrossCenter),
 		ui.VBox(w.table()).Padding(2).Style(modern.Card).MainWeight(1).CrossAlign(layout.CrossStretch),
-		ui.Label(w.message).Style(msgStyle),
-	).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
+	).Spacing(12).MainWeight(1).CrossAlign(layout.CrossStretch)
 }
 
 // installDesktop gives the window its icon and a menu entry on Linux; it can wait, so a failure is

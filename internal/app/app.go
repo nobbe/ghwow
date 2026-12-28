@@ -19,6 +19,7 @@ import (
 	"ghwow/internal/config"
 	"ghwow/internal/install"
 	"ghwow/internal/lock"
+	"ghwow/internal/search"
 	"ghwow/internal/state"
 )
 
@@ -26,6 +27,10 @@ import (
 type Service struct {
 	Paths  config.Paths
 	Source install.Source
+	// Finder and Starring are GitHub's search and starring, for the window's search; nil leaves
+	// them out.
+	Finder   search.Source
+	Starring search.Stars
 }
 
 // Client is one WoW client that can be chosen.

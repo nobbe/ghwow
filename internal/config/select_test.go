@@ -103,8 +103,12 @@ func TestSelectorFromEnvAndPaths(t *testing.T) {
 	}
 	t.Setenv("GHWOW_CONFIG", "/c")
 	t.Setenv("GHWOW_STATE", "/s")
-	if p, err := DefaultPaths(); err != nil || p.Config != "/c" || p.State != "/s" {
-		t.Fatalf("both set needs no home: %+v %v", p, err)
+	if _, err := DefaultPaths(); err == nil {
+		t.Fatal("the cache folder needs a home unless it is set too")
+	}
+	t.Setenv("GHWOW_CACHE", "/k")
+	if p, err := DefaultPaths(); err != nil || p.Config != "/c" || p.State != "/s" || p.Cache != "/k" {
+		t.Fatalf("all set needs no home: %+v %v", p, err)
 	}
 }
 
@@ -144,4 +148,23 @@ func TestNames(t *testing.T) {
 		t.Errorf("without a home folder ~ stays: %q", got)
 	}
 	_ = os.Getenv
+}
+
+func TestCacheFolder(t *testing.T) {
+	for _, k := range []string{"GHWOW_CONFIG", "WOW_ADDONS_CONFIG", "GHWOW_STATE", "WOW_ADDONS_STATE", "GHWOW_CACHE", "WOW_ADDONS_CACHE"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("HOME", "/h")
+	t.Setenv("XDG_CACHE_HOME", "")
+	if p, _ := DefaultPaths(); p.Cache != "/h/.cache/ghwow" {
+		t.Fatalf("%q", p.Cache)
+	}
+	t.Setenv("XDG_CACHE_HOME", "/x")
+	if p, _ := DefaultPaths(); p.Cache != "/x/ghwow" {
+		t.Fatalf("%q", p.Cache)
+	}
+	t.Setenv("WOW_ADDONS_CACHE", "/old")
+	if p, _ := DefaultPaths(); p.Cache != "/old" {
+		t.Fatalf("the old name still works: %q", p.Cache)
+	}
 }

@@ -184,3 +184,90 @@ func TestIsPrivate(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestSearchAndInspectCalls(t *testing.T) {
+	var gotURL, gotMethod, gotAccept string
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		gotURL, gotMethod, gotAccept = r.URL.RequestURI(), r.Method, r.Header.Get("Accept")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/search/repositories"):
+			io.WriteString(w, `{"items":[{"full_name":"o/a","name":"a","default_branch":"main","stargazers_count":7,"description":"d","archived":true,"pushed_at":"2026-01-01T00:00:00Z","language":"Lua","topics":["wow"]}]}`)
+		case strings.HasPrefix(r.URL.Path, "/search/code"):
+			io.WriteString(w, `{"items":[{"path":"A/A.toc","repository":{"full_name":"o/a"}}]}`)
+		case r.URL.Path == "/repos/o/a":
+			io.WriteString(w, `{"full_name":"o/a","stargazers_count":3}`)
+		case strings.HasPrefix(r.URL.Path, "/repos/o/a/git/trees/"):
+			io.WriteString(w, `{"tree":[{"path":"A","type":"tree"},{"path":"A/A.toc","type":"blob"}]}`)
+		case strings.HasPrefix(r.URL.Path, "/repos/o/a/contents/"):
+			io.WriteString(w, "## Interface: 16001\n")
+		case r.URL.Path == "/user/starred/o/yes" && r.Method == http.MethodGet:
+			w.WriteHeader(204)
+		case r.URL.Path == "/user/starred/o/no" && r.Method == http.MethodGet:
+			w.WriteHeader(404)
+		case r.URL.Path == "/user/starred" && r.URL.Query().Get("page") == "1":
+			io.WriteString(w, `[{"full_name":"O/Yes"}]`)
+		case strings.HasPrefix(r.URL.Path, "/user/starred/"):
+			w.WriteHeader(204)
+		default:
+			w.WriteHeader(500)
+		}
+	}, "")
+	ctx := context.Background()
+	repos, err := c.SearchRepos(ctx, "fish topic:x", 50, true)
+	if err != nil || len(repos) != 1 || repos[0].Stars != 7 || !repos[0].Archived || repos[0].Topics[0] != "wow" {
+		t.Fatalf("%+v %v", repos, err)
+	}
+	for _, want := range []string{"per_page=50", "sort=stars", "order=desc", "q=fish+topic%3Ax"} {
+		if !strings.Contains(gotURL, want) {
+			t.Errorf("%s lacks %s", gotURL, want)
+		}
+	}
+	c.SearchRepos(ctx, "x", 10, false)
+	if strings.Contains(gotURL, "sort=") {
+		t.Errorf("ranked by match: %s", gotURL)
+	}
+	if hits, err := c.SearchCode(ctx, "q"); err != nil || len(hits) != 1 || hits[0].Repo != "o/a" || hits[0].Path != "A/A.toc" {
+		t.Fatalf("%+v %v", hits, err)
+	}
+	if r, err := c.GetRepo(ctx, "o/a"); err != nil || r.Stars != 3 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if tree, err := c.Tree(ctx, "o/a", "feature/x"); err != nil || len(tree) != 2 || tree[1].Type != "blob" || !strings.Contains(gotURL, "feature%2Fx") {
+		t.Fatalf("%+v %v %s", tree, err, gotURL)
+	}
+	if b, err := c.RawFile(ctx, "o/a", "A/A.toc", "main"); err != nil || !strings.Contains(string(b), "16001") || gotAccept != "application/vnd.github.raw+json" {
+		t.Fatalf("%q %v %s", b, err, gotAccept)
+	}
+	if ok, err := c.IsStarred(ctx, "o/yes"); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if ok, err := c.IsStarred(ctx, "o/no"); ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if err := c.Star(ctx, "o/a"); err != nil || gotMethod != http.MethodPut {
+		t.Fatalf("%v %s", err, gotMethod)
+	}
+	if err := c.Unstar(ctx, "o/a"); err != nil || gotMethod != http.MethodDelete {
+		t.Fatalf("%v %s", err, gotMethod)
+	}
+	if set, err := c.Starred(ctx, 3); err != nil || !set["o/yes"] || len(set) != 1 {
+		t.Fatalf("%v %v", set, err)
+	}
+	// errors pass through
+	bad, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }, "")
+	if _, err := bad.SearchRepos(ctx, "x", 1, false); err == nil {
+		t.Fatal("search error")
+	}
+	if _, err := bad.SearchCode(ctx, "x"); err == nil {
+		t.Fatal("code error")
+	}
+	if _, err := bad.Tree(ctx, "o/a", "main"); err == nil {
+		t.Fatal("tree error")
+	}
+	if ok, err := bad.IsStarred(ctx, "o/a"); ok || err == nil {
+		t.Fatal("starred error")
+	}
+	if _, err := bad.Starred(ctx, 2); err == nil {
+		t.Fatal("starred list error")
+	}
+}
