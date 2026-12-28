@@ -1,0 +1,7 @@
+# Keeps the actions of the workflows up to date (a Node version that is phased out, a new major).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
