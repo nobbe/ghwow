@@ -264,3 +264,18 @@ func TestProgramBaseIsKeptApartFromThePrefixes(t *testing.T) {
 		t.Fatal("a damaged base is an error")
 	}
 }
+
+func TestEntryKeepsTheRecordedFiles(t *testing.T) {
+	e := Entry{Version: "1", Mode: "main", Folders: []string{"A"}, Files: map[string]string{"A/a.lua": "0123456789abcdef"}}
+	b, err := json.Marshal(e)
+	if err != nil || string(b) != `{"files":{"A/a.lua":"0123456789abcdef"},"folders":["A"],"mode":"main","version":"1"}` {
+		t.Fatalf("%s %v", b, err)
+	}
+	var back Entry
+	if err := json.Unmarshal(b, &back); err != nil || back.Files["A/a.lua"] != "0123456789abcdef" || back.Extra != nil {
+		t.Fatalf("%+v %v", back, err)
+	}
+	if b, _ := json.Marshal(Entry{Mode: "main"}); strings.Contains(string(b), "files") {
+		t.Errorf("no files, no key: %s", b)
+	}
+}

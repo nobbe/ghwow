@@ -160,7 +160,8 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err := s.removeLeftovers(t.AddonsDir, entry.Repo, res.Folders); err != nil {
 		return Result{}, err
 	}
-	err = s.put(entry.Repo, state.Entry{Version: st.Latest, Folders: res.Folders, Mode: entry.Mode})
+	files, _ := Manifest(t.AddonsDir, res.Folders) // not being able to read a file back is not a reason to fail
+	err = s.put(entry.Repo, state.Entry{Version: st.Latest, Folders: res.Folders, Mode: entry.Mode, Files: files})
 	return res, err
 }
 

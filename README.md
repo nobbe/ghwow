@@ -110,6 +110,13 @@ Settings files over 2 MB (the big databases of addons like Details) are not sync
 big files, and one of them would stop all the others. `ghwow sync` says which were left out; the file
 stays as it is on each computer.
 
+`ghwow verify [names]` (and the Verify button) compares the files of the addons ghwow installed with
+what the install put there, and says which addons have files that were changed or lost; it changes
+nothing (`ghwow update --force <addon>`, or Reinstall in the window, fetches an addon again). Files an
+addon adds to its own folder later are not damage. SavedVariables are not looked at: they are kept
+in WTF, not in the addon's folder. Addons installed before ghwow recorded files have nothing to
+compare with until they are installed again.
+
 Every account folder of a client (`WTF/Account/...`) is synced, side by side (the sync target holds a hash of the folder name, not the name), and each goes to the
 account folder of the same name on your other computers (Blizzard names them alike on all of them).
 An account folder a computer does not have is skipped there. Settings that an older ghwow sent,

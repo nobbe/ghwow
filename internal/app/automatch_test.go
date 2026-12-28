@@ -285,3 +285,29 @@ func packaged(repo, folder string) Found {
 	f.Folder = folder
 	return f
 }
+
+func TestVerifyThroughTheService(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	if _, err := e.s.Update(context.Background(), "p/forever", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.s.Verify("p/forever")
+	if err != nil || len(res) == 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, r := range res {
+		if r.Unknown || !r.Fine() {
+			t.Errorf("a fresh install is as recorded: %+v", r)
+		}
+	}
+	if some, _ := e.s.Verify("p/forever", "no/such"); len(some) != 0 {
+		t.Errorf("only the named: %+v", some)
+	}
+	if one, _ := e.s.Verify("p/forever", res[0].Repo); len(one) != 1 {
+		t.Errorf("%+v", one)
+	}
+	if _, err := e.s.Verify("p/nope"); err == nil {
+		t.Error("an unknown client")
+	}
+}

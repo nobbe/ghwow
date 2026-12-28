@@ -25,6 +25,9 @@ type Entry struct {
 	Incompatible string   // set instead of Version when the addon has nothing for this client: the version that was refused
 	Folders      []string // the addon folders it put in AddOns
 	Mode         string   // "main" or "release"
+	// Files are the files the install put in the addon folders (path below AddOns, with slashes) and
+	// a short hash of each, so that a file that was changed or lost afterwards can be told.
+	Files map[string]string
 	// Extra keeps keys this version does not know, so that they survive a write.
 	Extra map[string]json.RawMessage
 }
@@ -36,7 +39,7 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*e = Entry{}
-	known := map[string]any{"version": &e.Version, "incompatible": &e.Incompatible, "folders": &e.Folders, "mode": &e.Mode}
+	known := map[string]any{"version": &e.Version, "incompatible": &e.Incompatible, "folders": &e.Folders, "mode": &e.Mode, "files": &e.Files}
 	for k, v := range raw {
 		if dst, ok := known[k]; ok {
 			if err := json.Unmarshal(v, dst); err != nil {
@@ -63,6 +66,9 @@ func (e Entry) MarshalJSON() ([]byte, error) {
 	}
 	if e.Incompatible != "" {
 		m["incompatible"] = e.Incompatible
+	}
+	if len(e.Files) > 0 {
+		m["files"] = e.Files
 	}
 	for k, v := range e.Extra {
 		if _, taken := m[k]; !taken {

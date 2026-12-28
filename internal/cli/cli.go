@@ -86,6 +86,7 @@ commands:
   gui                     the window (what ghwow does when started without a command, if it can show one)
   check [names]           show what is new, change nothing (the default without a window)
   update [names]          update all (or the named) addons
+  verify [names]          look for files of installed addons that were changed or lost
   add REPO                add an addon and install it
   remove NAME             uninstall an addon and take it off the list
   init --dir PATH         set up the config for a client
@@ -130,6 +131,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdCheck(ctx, rest)
 	case "update":
 		err = a.cmdUpdate(ctx, rest)
+	case "verify":
+		err = a.cmdVerify(ctx, rest)
 	case "add":
 		err = a.cmdAdd(ctx, rest)
 	case "remove":

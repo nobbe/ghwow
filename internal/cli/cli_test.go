@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -240,5 +243,74 @@ func TestStateErrorsAreReported(t *testing.T) {
 	}
 	if code := w.run("add", "x/y"); code != 1 {
 		t.Errorf("add: exit %d", code)
+	}
+}
+
+func TestVerifyReportsChangedAndMissingFiles(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	w.must("update")
+	w.must("verify")
+	contains(t, w.out.String(), "addon(s) checked, 0 with changed or missing files")
+	main := filepath.Join(w.forever, "Main")
+	os.WriteFile(filepath.Join(main, "m.lua"), []byte("changed"), 0o644)
+	os.Remove(filepath.Join(main, "Main.toc"))
+	if code := w.run("verify"); code != 1 {
+		t.Fatalf("exit %d: %s | %s", code, w.out, w.errW)
+	}
+	contains(t, w.out.String(), "! o/main-addon: 1 changed, 1 missing")
+	contains(t, w.out.String(), "missing  Main/Main.toc")
+	contains(t, w.out.String(), "changed  Main/m.lua")
+	// the named addon only; one that is not on the list is an error
+	if code := w.run("verify", "nothing/here"); code == 0 {
+		t.Error("an unknown addon")
+	}
+	// reinstalled, it is as recorded
+	w.must("update", "--force", "o/main-addon")
+	w.must("verify")
+	// an addon recorded before files were kept has nothing to compare with
+	st := filepath.Join(w.dir, "state.json")
+	text := read(t, st)
+	if !strings.Contains(text, `"files"`) {
+		t.Fatalf("no files recorded: %s", text)
+	}
+	var doc any
+	if err := json.Unmarshal([]byte(text), &doc); err != nil {
+		t.Fatal(err)
+	}
+	dropFiles(doc)
+	b, _ := json.Marshal(doc)
+	os.WriteFile(st, b, 0o644)
+	w.must("verify")
+	contains(t, w.out.String(), "have no record yet")
+}
+
+// dropFiles takes the "files" key out of every object in a decoded JSON document.
+func dropFiles(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		delete(x, "files")
+		for _, c := range x {
+			dropFiles(c)
+		}
+	case []any:
+		for _, c := range x {
+			dropFiles(c)
+		}
+	}
+}
+
+func TestVerifyListsAFewFilesAndSaysHowManyMore(t *testing.T) {
+	if got := firstN([]string{"a", "b", "c", "d", "e"}, 3); strings.Join(got, "|") != "a|b|c|... and 2 more" {
+		t.Fatalf("%v", got)
+	}
+	if got := firstN([]string{"a"}, 3); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+	w := newWorld(t, onePrefixOneClient)
+	if code := w.run("verify", "--no-such-flag"); code == 0 {
+		t.Error("a bad flag")
+	}
+	if code := w.run("verify", "--prefix", "nope"); code == 0 {
+		t.Error("a prefix that is not there")
 	}
 }

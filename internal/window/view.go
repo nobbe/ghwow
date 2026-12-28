@@ -391,6 +391,7 @@ func (w *window) body(updates int) ui.View {
 			ui.TextInput().Text(w.filter).Placeholder("Filter addons").MainWeight(1).
 				OnText(func(s string) { w.filter = s; w.showRows() }),
 			ui.Button("Check").Enabled(!w.busy && w.current != "").OnClick(w.check),
+			ui.Button("Verify").Enabled(!w.busy && w.current != "").Tooltip("Look for files of installed addons that were changed or lost").OnClick(w.verify),
 			ui.Button().Content(ui.Label("Update all").Style(modern.PrimaryContent)).Style(modern.Primary).
 				Enabled(!w.busy && updates > 0).OnClick(w.update),
 		).Spacing(8).CrossAlign(layout.CrossCenter),
