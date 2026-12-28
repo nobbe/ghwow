@@ -64,10 +64,10 @@ func (w *window) settingsDialog() ui.View {
 	st := w.settings
 	body := []ui.View{
 		ui.Label("Settings"),
-		wui.Switch("Look for updates when the window opens").Checked(st.CheckOnOpen).OnChange(func(on bool) {
-			w.change(func() error { return w.svc.SetCheckOnOpen(on) }, func() { w.settings.CheckOnOpen = on })
+		wui.Switch("Update addons automatically").Checked(st.AutoUpdate).OnChange(func(on bool) {
+			w.change(func() error { return w.svc.SetAutoUpdate(on) }, func() { w.settings.AutoUpdate = on; w.autoUpdate = on })
 		}),
-		hint("Off: the window shows what is installed at once and checks when you press Check."),
+		hint("The window always looks for updates when it opens. On: it also installs them then. Off: you press Update all."),
 	}
 	if st.Sync == "" {
 		body = append(body, hint("Syncing is not set up. Run `ghwow sync setup --repo owner/name` to keep your addons and their settings the same on every computer."))

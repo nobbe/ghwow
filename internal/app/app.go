@@ -287,8 +287,8 @@ func (s *Service) choiceFile() string { return filepath.Join(filepath.Dir(s.Path
 
 // prefs is what ui.json holds: the window's own choices.
 type prefs struct {
-	Client      string `json:"client,omitempty"`
-	NoOpenCheck bool   `json:"no_open_check,omitempty"` // do not look for updates when the window opens
+	Client     string `json:"client,omitempty"`
+	AutoUpdate bool   `json:"auto_update,omitempty"` // install the updates a check finds, when the window opens
 }
 
 // loadPrefs reads ui.json; a damaged or missing file is the same as none.

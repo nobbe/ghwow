@@ -16,8 +16,8 @@ type Settings struct {
 	Sync   string // where the addon lists are synced to; "" when no sync is set up
 	// SyncSettings says that the addons' own settings (SavedVariables) are synced too.
 	SyncSettings bool
-	// CheckOnOpen says that the window looks for updates when it opens.
-	CheckOnOpen bool
+	// AutoUpdate says that the window installs the updates it finds when it opens.
+	AutoUpdate bool
 }
 
 // Settings reads the settings.
@@ -31,7 +31,7 @@ func (s *Service) Settings() (Settings, error) {
 		sync = root.Sync.Dir
 	}
 	return Settings{Config: s.Paths.Config, State: filepath.Dir(s.Paths.State), Sync: sync,
-		SyncSettings: root.Sync.SyncsSettings(), CheckOnOpen: !s.loadPrefs().NoOpenCheck}, nil
+		SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: s.loadPrefs().AutoUpdate}, nil
 }
 
 // errNoSync is what turning on the sync of settings says when there is no sync.
@@ -56,9 +56,9 @@ func (s *Service) SetSyncSettings(on bool) error {
 	return config.Save(s.Paths.Config, root)
 }
 
-// SetCheckOnOpen says whether the window looks for updates when it opens.
-func (s *Service) SetCheckOnOpen(on bool) error {
+// SetAutoUpdate says whether the window installs the updates it finds when it opens.
+func (s *Service) SetAutoUpdate(on bool) error {
 	p := s.loadPrefs()
-	p.NoOpenCheck = !on
+	p.AutoUpdate = on
 	return s.savePrefs(p)
 }

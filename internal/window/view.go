@@ -60,7 +60,7 @@ type window struct {
 	settings     app.Settings // what the settings dialog shows
 	settingsOpen bool
 	settingsErr  string
-	checkOnOpen  bool // look for updates when a client is opened
+	autoUpdate   bool // install the updates a check finds when a client is opened
 	foundM       foundModel
 	choices      *gui.SliceListModel[wui.DropDownItem]
 	opened       map[string]bool // lines that are open: the whole text is shown
@@ -91,7 +91,7 @@ func (w *window) start() {
 	}
 	w.clients = clients
 	st, err := w.svc.Settings()
-	w.checkOnOpen = err != nil || st.CheckOnOpen
+	w.autoUpdate = err == nil && st.AutoUpdate
 	items := make([]wui.DropDownItem, len(clients))
 	for i, c := range clients {
 		items[i] = wui.DropDownItem{Text: c.Key, Disabled: c.Err != ""}
@@ -115,12 +115,8 @@ func (w *window) open(key string) {
 		w.set(nil, err.Error(), false)
 		return
 	}
-	if !w.checkOnOpen {
-		w.set(rows, "Not checked for updates - press Check", false)
-		return
-	}
 	w.set(rows, "", false)
-	w.check()
+	w.checkRun(w.autoUpdate)
 }
 
 func (w *window) set(rows []app.Row, msg string, good bool) {
@@ -167,14 +163,7 @@ func (w *window) shown() []app.Row {
 	return app.Group(out)
 }
 
-func (w *window) updates() (n int) {
-	for _, r := range w.rows {
-		if r.Kind == app.Update {
-			n++
-		}
-	}
-	return n
-}
+func (w *window) updates() int { return countUpdates(w.rows) }
 
 // work runs f off the UI thread and shows what it returns, unless the client was changed meanwhile.
 func (w *window) work(busy string, f func(ctx context.Context, key string) ([]app.Row, string, bool, error)) {
@@ -204,32 +193,46 @@ func (w *window) work(busy string, f func(ctx context.Context, key string) ([]ap
 	}()
 }
 
-func (w *window) check() {
+func (w *window) check() { w.checkRun(false) }
+
+// checkRun looks for updates and, when install is set, installs what it finds.
+func (w *window) checkRun(install bool) {
 	w.work("Checking", func(ctx context.Context, key string) ([]app.Row, string, bool, error) {
 		rows, err := w.svc.Check(ctx, key)
-		n := 0
-		for _, r := range rows {
-			if r.Kind == app.Update {
-				n++
-			}
+		n := countUpdates(rows)
+		msg := fmt.Sprintf("Checked %d addons: %d update(s)", len(rows), n)
+		if err != nil || !install || n == 0 {
+			return rows, msg, false, err
 		}
-		return rows, fmt.Sprintf("Checked %d addons: %d update(s)", len(rows), n), false, err
+		return w.install(ctx, key)
 	})
 }
 
+func countUpdates(rows []app.Row) (n int) {
+	for _, r := range rows {
+		if r.Kind == app.Update {
+			n++
+		}
+	}
+	return n
+}
+
 func (w *window) update() {
-	w.work("Updating", func(ctx context.Context, key string) ([]app.Row, string, bool, error) {
-		rep, err := w.svc.Update(ctx, key, nil, false)
-		if err != nil {
-			return nil, "", false, err
-		}
-		rows, err := w.svc.Check(ctx, key)
-		msg := rep.Summary()
-		if len(rep.Updated) > 0 {
-			msg += " - type /reload in the game"
-		}
-		return rows, msg, len(rep.Failed) == 0, err
-	})
+	w.work("Updating", func(ctx context.Context, key string) ([]app.Row, string, bool, error) { return w.install(ctx, key) })
+}
+
+// install updates what has an update and looks again.
+func (w *window) install(ctx context.Context, key string) ([]app.Row, string, bool, error) {
+	rep, err := w.svc.Update(ctx, key, nil, false)
+	if err != nil {
+		return nil, "", false, err
+	}
+	rows, err := w.svc.Check(ctx, key)
+	msg := rep.Summary()
+	if len(rep.Updated) > 0 {
+		msg += " - type /reload in the game"
+	}
+	return rows, msg, len(rep.Failed) == 0, err
 }
 
 func (w *window) choose(i int) {

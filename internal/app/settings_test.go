@@ -9,7 +9,7 @@ import (
 func TestSettingsAreReadAndChanged(t *testing.T) {
 	e := newEnv(t)
 	st, err := e.s.Settings()
-	if err != nil || st.Sync != "" || !st.CheckOnOpen || st.Config != e.s.Paths.Config {
+	if err != nil || st.Sync != "" || st.AutoUpdate || st.Config != e.s.Paths.Config {
 		t.Fatalf("%+v %v", st, err)
 	}
 	if err := e.s.SetSyncSettings(false); err == nil {
@@ -37,16 +37,16 @@ func TestSettingsAreReadAndChanged(t *testing.T) {
 	}
 }
 
-func TestCheckOnOpenKeepsTheChosenClient(t *testing.T) {
+func TestAutoUpdateKeepsTheChosenClient(t *testing.T) {
 	e := newEnv(t)
 	if err := e.s.Remember("p/forever"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.s.SetCheckOnOpen(false); err != nil {
+	if err := e.s.SetAutoUpdate(true); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.s.Settings(); st.CheckOnOpen {
-		t.Fatal("off")
+	if st, _ := e.s.Settings(); !st.AutoUpdate {
+		t.Fatal("on")
 	}
 	cs, _ := e.s.Clients()
 	if got := e.s.Choose(cs); got != "p/forever" {
@@ -55,12 +55,12 @@ func TestCheckOnOpenKeepsTheChosenClient(t *testing.T) {
 	if err := e.s.Remember("p/other"); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.s.Settings(); st.CheckOnOpen {
-		t.Fatal("choosing a client does not turn the check back on")
+	if st, _ := e.s.Settings(); !st.AutoUpdate {
+		t.Fatal("choosing a client does not turn it off")
 	}
-	e.s.SetCheckOnOpen(true)
-	if st, _ := e.s.Settings(); !st.CheckOnOpen {
-		t.Fatal("on")
+	e.s.SetAutoUpdate(false)
+	if st, _ := e.s.Settings(); st.AutoUpdate {
+		t.Fatal("off")
 	}
 }
 
