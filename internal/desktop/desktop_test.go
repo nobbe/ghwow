@@ -102,3 +102,9 @@ func TestIconIsTheSourceIcon(t *testing.T) {
 		t.Error("internal/desktop/icons/512.png differs from assets/icon.png: copy it again")
 	}
 }
+
+func TestLogoIsAPicture(t *testing.T) {
+	if b := Logo(); len(b) < 100 || string(b[1:4]) != "PNG" {
+		t.Error("the logo is not a PNG")
+	}
+}

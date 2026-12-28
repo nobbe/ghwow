@@ -7,11 +7,13 @@
 package window
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"log"
 	"os"
 	"path/filepath"
@@ -66,6 +68,7 @@ type window struct {
 	settingsErr  string
 	autoUpdate   bool // install the updates a check finds when a client is opened
 	foundM       *foundModel
+	logoImg      image.Image
 	choices      *gui.SliceListModel[wui.DropDownItem]
 	opened       map[string]bool // lines that are open: the whole text is shown
 	pics         map[string]image.Image
@@ -326,7 +329,8 @@ func (w *window) content() ui.View {
 	}
 	return ui.VBox(
 		ui.HBox(
-			ui.VBox(ui.Label("Addons"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(2).MainWeight(1),
+			ui.Image(w.logo()).ContentSize(44, 44),
+			ui.VBox(ui.Label("ghwow").Style("app-title"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(0).MainWeight(1),
 			wui.DropDown(w.choices).Selected(w.selected()).Placeholder("Client").MinWidth(220).OnSelected(w.choose),
 			w.cogButton(),
 		).Spacing(12).CrossAlign(layout.CrossCenter),
@@ -417,7 +421,10 @@ func sheet(st ui.Settings, family string, size float32, dark bool, accent string
 	if size > 0 {
 		o.FontSize = size
 	}
-	return modern.Sheet(o)
+	rules := modern.Rules(o)
+	// the program's name in the header: larger and bold, the rest of the label style it keeps
+	rules = append(rules, style.Name("app-title").FontSize(o.FontSize*1.7).FontWeight(style.FontWeightBold))
+	return style.Sheet(rules...)
 }
 
 // parseHex reads "#rrggbb"; on any error it returns fallback.
@@ -500,4 +507,16 @@ func (w *window) row(repo string) (app.Row, bool) {
 		}
 	}
 	return app.Row{}, false
+}
+
+// logo is the program's picture for the header, decoded once.
+func (w *window) logo() image.Image {
+	if w.logoImg == nil {
+		img, err := png.Decode(bytes.NewReader(desktop.Logo()))
+		if err != nil {
+			img = noPicture
+		}
+		w.logoImg = img
+	}
+	return w.logoImg
 }
