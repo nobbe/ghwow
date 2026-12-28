@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"bytes"
+	"compress/gzip"
 	"ghwow/internal/state"
 )
 
@@ -433,5 +435,43 @@ func TestReadSVNeverReadsAFileForAnInvalidName(t *testing.T) {
 	}
 	if _, ok, err := readSV(p, "account/x.lua"); !ok || err != nil {
 		t.Errorf("a valid name is read: %v %v", ok, err)
+	}
+}
+
+func TestABigBundleIsCompressedAndReadBack(t *testing.T) {
+	big := []byte(strings.Repeat("MyAddonDB = { [\"x\"] = 12345, }\n", 100_000)) // over 3 MB
+	data, err := encodeBundle("retail", map[string]file{"account/Big.lua": {7, big}})
+	if err != nil || len(data) > 1<<20 || data[0] != 0x1f {
+		t.Fatalf("not compressed: %d %v", len(data), err)
+	}
+	got, err := decodeBundle(data)
+	if err != nil || string(got["account/Big.lua"].Data) != string(big) || got["account/Big.lua"].MTime != 7 {
+		t.Fatalf("%v", err)
+	}
+	small, _ := encodeBundle("retail", map[string]file{"account/S.lua": {1, []byte("a")}})
+	if small[0] != '{' {
+		t.Error("a small bundle stays readable JSON")
+	}
+	if _, err := decodeBundle([]byte{0x1f, 0x8b, 1, 2, 3}); err == nil || !strings.Contains(err.Error(), "not readable") {
+		t.Errorf("a broken gzip: %v", err)
+	}
+	// a bomb: it unpacks to more than is allowed
+	var zb bytes.Buffer
+	zw := gzip.NewWriter(&zb)
+	zero := make([]byte, 1<<20)
+	for i := 0; i <= MaxBundle>>20; i++ {
+		zw.Write(zero)
+	}
+	zw.Close()
+	if _, err := decodeBundle(zb.Bytes()); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("a bomb: %v", err)
+	}
+	// gzip of something that is not a bundle
+	var nb bytes.Buffer
+	zw = gzip.NewWriter(&nb)
+	zw.Write([]byte("junk"))
+	zw.Close()
+	if _, err := decodeBundle(nb.Bytes()); err == nil || !strings.Contains(err.Error(), "not JSON") {
+		t.Errorf("%v", err)
 	}
 }
