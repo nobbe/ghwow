@@ -235,15 +235,20 @@ func (w *window) updateOne(r app.Row) {
 	})
 }
 
-// statusCell is the status of an addon, with a button to update it when there is an update.
+// updateIcon is an arrow down into a tray, in the gold of the stars.
+var updateIcon = drawn(`<path d="M12 3.5 V14.5 M7.2 10 L12 14.8 L16.8 10 M5 19.5 H19" fill="none" stroke="#F2B632" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`)
+
+// statusCell is the status of an addon; when there is an update it has an icon after the text that
+// updates just that addon.
 func (w *window) statusCell(r app.Row) ui.View {
 	if r.Kind != app.Update {
 		return cell(r.Text(), statusStyle(r))
 	}
-	return ui.VBox(
+	return ui.HBox(
 		ui.Label(r.Text()).Style(statusStyle(r)),
-		ui.HBox(ui.Button("Update").Enabled(!w.busy).OnClick(func() { w.updateOne(r) })),
-	).Spacing(6).Padding(8).CrossAlign(layout.CrossStart)
+		ui.Button().Content(ui.Icon(updateIcon).Size(18)).Style(modern.Flat).Tooltip("Update "+r.Name()).
+			Enabled(!w.busy).OnClick(func() { w.updateOne(r) }),
+	).Spacing(4).Padding(8).CrossAlign(layout.CrossCenter)
 }
 
 // install updates what has an update (only the addons in repos, if there are any) and looks again.
@@ -302,7 +307,7 @@ func (w *window) table() ui.View {
 		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View {
 			return ui.HBox(ui.VBox(ui.Label(r.Installed), ui.Label(r.Mode).Style(modern.MutedText)).Spacing(2)).Padding(8)
 		}).Width(110),
-		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return w.statusCell(r) }).Width(170),
+		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return w.statusCell(r) }).Width(210),
 	).ID("addons").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("my:", id, w.redrawRows) }) })
 }
 
