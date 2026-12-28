@@ -70,3 +70,41 @@ func TestSessionEntriesIsACopy(t *testing.T) {
 		t.Fatal("a state file that cannot be read should fail")
 	}
 }
+
+func TestRemoveLocalDeletesOnlyALocalAddonFolder(t *testing.T) {
+	dir := t.TempDir()
+	tree(t, dir, map[string]string{
+		"Mine/Mine.toc": "x", "Mine/Core.lua": "x",
+		"Managed/Managed.toc":           "x",
+		"Blizzard_Foo/Blizzard_Foo.toc": "x",
+		"NotAnAddon/readme.txt":         "x",
+	})
+	managed := []string{"Managed"}
+	for _, bad := range []string{"Managed", "Blizzard_Foo", "NotAnAddon", "Missing", "../Mine", "Mine/Core.lua", "", ".", "Mine."} {
+		if err := RemoveLocal(dir, bad, managed); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	for _, kept := range []string{"Mine", "Managed", "Blizzard_Foo", "NotAnAddon"} {
+		if _, err := os.Stat(filepath.Join(dir, kept)); err != nil {
+			t.Errorf("%s was touched: %v", kept, err)
+		}
+	}
+	if err := RemoveLocal(dir, "Mine", managed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Mine")); err == nil {
+		t.Error("it is still there")
+	}
+	// a link to a folder is unlinked: what it points to stays
+	target := t.TempDir()
+	tree(t, target, map[string]string{"Real.toc": "x"})
+	if err := os.Symlink(target, filepath.Join(dir, "Linked")); err == nil {
+		if err := RemoveLocal(dir, "Linked", managed); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(target, "Real.toc")); err != nil {
+			t.Error("the link was followed")
+		}
+	}
+}

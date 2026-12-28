@@ -183,12 +183,8 @@ func rowFromState(a config.Addon, sess *install.Session, addonsDir string) Row {
 
 // localRows are the addons in the AddOns folder that ghwow did not install, one per folder.
 func localRows(addonsDir string, iface int, sess *install.Session) []Row {
-	var managed []string
-	for _, e := range sess.Entries() {
-		managed = append(managed, e.Folders...)
-	}
 	var rows []Row
-	for _, f := range install.LocalFolders(addonsDir, managed) {
+	for _, f := range install.LocalFolders(addonsDir, installedFolders(sess)) {
 		d := localDetails(addonsDir, []string{f})
 		// a folder that is there but made for another version of the game (an addon for Midnight in
 		// a Classic client): it is not touched, but it is said

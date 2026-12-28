@@ -247,3 +247,27 @@ func (s *Service) Remove(ctx context.Context, key, repo string) error {
 	p.RemoveAddon(i)
 	return config.Save(s.Paths.Config, root)
 }
+
+// RemoveLocal deletes an addon folder of the client that is not from GitHub (so ghwow has nothing to
+// fetch it from again). Only this client's folder goes: the other clients have folders of their
+// own, and the addon is on no list. Saved settings are kept.
+func (s *Service) RemoveLocal(ctx context.Context, key, folder string) error {
+	unlock, err := lock.Take(ctx, filepath.Dir(s.Paths.State), updateWait)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	t, err := s.target(key)
+	if err != nil {
+		return err
+	}
+	return install.RemoveLocal(t.view.AddonsDir, folder, installedFolders(t.sess))
+}
+
+func installedFolders(sess *install.Session) []string {
+	var out []string
+	for _, e := range sess.Entries() {
+		out = append(out, e.Folders...)
+	}
+	return out
+}

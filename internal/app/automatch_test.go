@@ -256,3 +256,23 @@ func TestALocalAddonForAnotherVersionIsSaidSoAndLeftAlone(t *testing.T) {
 		t.Error("an addon for another version is not looked into")
 	}
 }
+
+func TestRemoveLocalGoesThroughTheService(t *testing.T) {
+	e := newEnv(t)
+	e.localAddon("Handmade", "## Title: h\n")
+	if err := e.s.RemoveLocal(context.Background(), "p/forever", "Handmade"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := e.s.Rows("p/forever")
+	for _, r := range rows {
+		if r.Repo == "Handmade" {
+			t.Error("it is still listed")
+		}
+	}
+	if err := e.s.RemoveLocal(context.Background(), "p/forever", "o/a"); err == nil {
+		t.Error("an addon of the list is not removed this way")
+	}
+	if err := e.s.RemoveLocal(context.Background(), "p/nope", "Handmade"); err == nil {
+		t.Error("an unknown client")
+	}
+}

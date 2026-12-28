@@ -25,6 +25,15 @@ func (w *window) removeButton(r app.Row) ui.View {
 	}))
 }
 
+// removeLocalButton is the button of an addon that is not from GitHub. Like removeButton it only
+// asks.
+func (w *window) removeLocalButton(r app.Row) ui.View {
+	return ui.HBox(ui.Button("Delete the folder ...").Enabled(!w.busy).OnClick(func() {
+		w.removing = &r
+		w.app.RequestUpdate()
+	}))
+}
+
 // sameClients are the clients that share the addon list with the open client: the ones a removal
 // reaches.
 func (w *window) sameClients() []string {
@@ -70,7 +79,11 @@ func (w *window) remove() {
 	}
 	delete(w.opened, "my:"+r.Repo)
 	w.work("Removing "+r.Name(), func(ctx context.Context, key string) ([]app.Row, string, bool, error) {
-		if err := w.svc.Remove(ctx, key, r.Repo); err != nil {
+		remove := w.svc.Remove
+		if r.Local {
+			remove = w.svc.RemoveLocal
+		}
+		if err := remove(ctx, key, r.Repo); err != nil {
 			return nil, "", false, err
 		}
 		rows, err := w.svc.Rows(key)
@@ -90,6 +103,9 @@ func (w *window) removeDialog() ui.View {
 		text += " (" + strings.Join(r.Folders, ", ") + ")"
 	}
 	text += " from " + where + " and takes it off the addon list that they share. Its saved settings are kept."
+	if r.Local {
+		text = "This deletes the folder " + joinFolders(r.Folders) + " from this client only. It is not from GitHub, so ghwow cannot fetch it again: if you want it back, you need the files from somewhere else. Its saved settings are kept."
+	}
 	body := []ui.View{ui.Label("Remove " + r.Name() + "?"), ui.Label(text).WrapMode(gui.WrapWordChar)}
 	if need := w.needing(r.Repo); len(need) > 0 {
 		body = append(body, ui.Label(fmt.Sprintf("%s needs it and will stop working.", strings.Join(need, ", "))).Style(modern.Warning).WrapMode(gui.WrapWordChar))
