@@ -393,7 +393,6 @@ func (w *window) body(updates int) ui.View {
 			ui.Button("Check").Enabled(!w.busy && w.current != "").OnClick(w.check),
 			ui.Button().Content(ui.Label("Update all").Style(modern.PrimaryContent)).Style(modern.Primary).
 				Enabled(!w.busy && updates > 0).OnClick(w.update),
-			w.reinstallAllButton(),
 		).Spacing(8).CrossAlign(layout.CrossCenter),
 		ui.VBox(w.table()).Padding(2).Style(modern.Card).MainWeight(1).CrossAlign(layout.CrossStretch),
 	).Spacing(12).MainWeight(1).CrossAlign(layout.CrossStretch)
