@@ -114,10 +114,12 @@ func (s *Service) settle(ctx context.Context, key string, r Row, rows []Row, tak
 
 // withFolders are the folders of the local addons that the repository brings: those are replaced by
 // its version, and are the one addon (the modules of DBM-Core, DBM-PvP, ... come from one repository).
+// A module whose own .toc points to another repository is left out: the overwrite guard of AddFound
+// then stops the whole add, and the person is asked.
 func withFolders(f Found, rows []Row) []string {
 	var out []string
 	for _, r := range rows {
-		if r.Local && hasFolder(f.Subdirs, r.Repo) {
+		if r.Local && hasFolder(f.Subdirs, r.Repo) && (r.Guess == "" || strings.EqualFold(r.Guess, f.Repo)) {
 			out = append(out, r.Folders...)
 		}
 	}
