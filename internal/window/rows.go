@@ -131,18 +131,20 @@ func (w *window) nameCell(e entry) ui.View {
 
 // openRow is what pressing a line does: an open line is shut, a shut one is opened, and the line that
 // was open is shut. group says which list the line is in.
-func (w *window) openRow(group, id string, refresh func()) {
+func (w *window) openRow(group, id string, redraw func(ids ...string)) {
 	key := group + id
 	was := w.opened[key]
+	changed := []string{id}
 	for k := range w.opened {
 		if strings.HasPrefix(k, group) {
+			changed = append(changed, strings.TrimPrefix(k, group))
 			delete(w.opened, k)
 		}
 	}
 	if !was {
 		w.opened[key] = true
 	}
-	refresh()
+	redraw(changed...) // only those lines: the table keeps its place
 	w.app.RequestUpdate()
 }
 

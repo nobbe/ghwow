@@ -56,7 +56,9 @@ func (w *window) foundItems() []app.Found {
 	return append(append([]app.Found(nil), w.found...), app.Found{Info: search.Info{Repo: moreRepo}})
 }
 
-func (w *window) showFound() { w.foundM.SetItems(w.foundItems()) }
+func (w *window) showFound() {
+	syncItems(w.foundM.SliceListModel, w.foundItems(), func(f app.Found) string { return f.Repo })
+}
 
 // task runs f off the UI thread and, on the UI thread, shows its message and calls done (if it
 // returned one). A task that ends after the client was changed shows nothing.
@@ -146,7 +148,7 @@ func (w *window) addFound(f app.Found) {
 			w.markFound(f.Repo, func(x *app.Found) { x.Installed = true })
 			if err == nil {
 				w.rows = rows
-				w.rowsM.SetItems(w.shown())
+				w.showRows()
 			}
 		}, "Added " + f.Name() + " - type /reload in the game", true, nil
 	})
@@ -219,7 +221,9 @@ func (w *window) foundCurrent(id string) {
 			w.loadMore()
 			return
 		}
-		w.openRow("find:", id, w.refreshFound)
+		w.openRow("find:", id, func(ids ...string) {
+			touchItems(w.foundM.SliceListModel, func(f app.Found) string { return f.Repo }, ids...)
+		})
 	})
 }
 
@@ -296,5 +300,3 @@ func (w *window) modeBar() ui.View {
 	}
 	return ui.HBox(btn("My addons", false), btn("Find addons", true)).Spacing(8)
 }
-
-func (w *window) refreshFound() { w.showFound() }

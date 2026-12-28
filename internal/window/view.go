@@ -123,7 +123,7 @@ func (w *window) open(key string) {
 
 func (w *window) set(rows []app.Row, msg string, good bool) {
 	w.rows, w.message, w.good = rows, msg, good
-	w.rowsM.SetItems(w.shown())
+	w.showRows()
 	w.askStars()
 }
 
@@ -149,7 +149,7 @@ func (w *window) askStars() {
 			for r, s := range got {
 				w.stars[r] = s
 			}
-			w.rowsM.SetItems(w.shown())
+			w.showRows()
 			w.app.RequestUpdate()
 		})
 	}()
@@ -303,7 +303,7 @@ func (w *window) table() ui.View {
 			return ui.HBox(ui.VBox(ui.Label(r.Installed), ui.Label(r.Mode).Style(modern.MutedText)).Spacing(2)).Padding(8)
 		}).Width(110),
 		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return w.statusCell(r) }).Width(170),
-	).ID("addons").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("my:", id, w.refreshRows) }) })
+	).ID("addons").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("my:", id, w.redrawRows) }) })
 }
 
 func (w *window) content() ui.View {
@@ -339,7 +339,7 @@ func (w *window) body(updates int) ui.View {
 	return ui.VBox(
 		ui.HBox(
 			ui.TextInput().Text(w.filter).Placeholder("Filter addons").MainWeight(1).
-				OnText(func(s string) { w.filter = s; w.rowsM.SetItems(w.shown()) }),
+				OnText(func(s string) { w.filter = s; w.showRows() }),
 			ui.Button("Check").Enabled(!w.busy && w.current != "").OnClick(w.check),
 			ui.Button().Content(ui.Label("Update all").Style(modern.PrimaryContent)).Style(modern.Primary).
 				Enabled(!w.busy && updates > 0).OnClick(w.update),
@@ -425,7 +425,15 @@ func parseHex(h string, fallback color.Color) color.Color {
 	return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
 }
 
-func (w *window) refreshRows() { w.rowsM.SetItems(w.shown()) }
+// showRows shows the rows that are to be shown without moving the table.
+func (w *window) showRows() {
+	syncItems(w.rowsM.SliceListModel, w.shown(), func(r app.Row) string { return r.Repo })
+}
+
+// redrawRows draws the lines with these repositories again.
+func (w *window) redrawRows(repos ...string) {
+	touchItems(w.rowsM.SliceListModel, func(r app.Row) string { return r.Repo }, repos...)
+}
 
 // rowEntry is what an installed addon's line says.
 func (w *window) rowEntry(r app.Row) entry {
@@ -471,7 +479,7 @@ func (w *window) starRow(r app.Row, was app.RepoStars) {
 			s.Starred = on
 			s.Count = max(0, s.Count+map[bool]int{true: 1, false: -1}[on])
 			w.stars[repo] = s
-			w.refreshRows()
+			w.redrawRows(repo)
 		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + r.Name(), true, nil
 	})
 }
