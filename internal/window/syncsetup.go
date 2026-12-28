@@ -66,7 +66,7 @@ func (w *window) syncNow() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		_, err = w.svc.SyncNow(ctx)
+		out, err := w.svc.SyncNow(ctx)
 		w.app.Post(func() {
 			w.gh.syncing = false
 			if err != nil {
