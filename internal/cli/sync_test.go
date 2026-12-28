@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"ghwow/internal/config"
 	"ghwow/internal/github"
+	"ghwow/internal/lock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -299,5 +301,24 @@ func TestSyncNowDoesTheSyncForTheWindow(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(w.dir, "remote")); err != nil {
 		t.Errorf("the sync wrote nothing to the folder: %v", err)
+	}
+}
+
+func TestSyncNowWaitsForAnotherRunAndGivesUp(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
+	old := lockWait
+	lockWait = 50 * time.Millisecond
+	t.Cleanup(func() { lockWait = old })
+	unlock, err := w.app.lock(context.Background(), 0) // another run holds the lock
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := w.app.SyncNow(context.Background()); err == nil || !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("it ran beside another run: %q %v", out, err)
+	}
+	unlock()
+	if out, err := w.app.SyncNow(context.Background()); err != nil {
+		t.Fatalf("%q %v", out, err)
 	}
 }

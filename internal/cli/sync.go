@@ -294,6 +294,15 @@ func (a *App) SyncNow(ctx context.Context) (string, error) {
 	var buf bytes.Buffer
 	q := *a
 	q.Out, q.Err = &buf, &buf
-	err := q.syncRun(ctx, common{}, syncer.Options{Action: syncer.Action("sync")})
+	// the same lock `ghwow sync` takes: not beside an update, and not while a switch of the
+	// settings is being changed (the config is read, and the settings sent, under it)
+	unlock, err := q.lockFor(ctx, "sync", nil)
+	if err != nil {
+		return "", err
+	}
+	if unlock != nil {
+		defer unlock()
+	}
+	err = q.syncRun(ctx, common{}, syncer.Options{Action: syncer.Action("sync")})
 	return strings.TrimSpace(buf.String()), err
 }
