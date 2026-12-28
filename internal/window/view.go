@@ -209,7 +209,7 @@ func (w *window) checkRun(install bool) {
 		if err != nil || !install || n == 0 {
 			return rows, msg, false, err
 		}
-		return w.install(ctx, key)
+		return w.install(ctx, key, nil)
 	})
 }
 
@@ -223,12 +223,32 @@ func countUpdates(rows []app.Row) (n int) {
 }
 
 func (w *window) update() {
-	w.work("Updating", func(ctx context.Context, key string) ([]app.Row, string, bool, error) { return w.install(ctx, key) })
+	w.work("Updating", func(ctx context.Context, key string) ([]app.Row, string, bool, error) {
+		return w.install(ctx, key, nil)
+	})
 }
 
-// install updates what has an update and looks again.
-func (w *window) install(ctx context.Context, key string) ([]app.Row, string, bool, error) {
-	rep, err := w.svc.Update(ctx, key, nil, false)
+// updateOne updates one addon, as asked by the button on its line.
+func (w *window) updateOne(r app.Row) {
+	w.work("Updating "+r.Name(), func(ctx context.Context, key string) ([]app.Row, string, bool, error) {
+		return w.install(ctx, key, []string{r.Repo})
+	})
+}
+
+// statusCell is the status of an addon, with a button to update it when there is an update.
+func (w *window) statusCell(r app.Row) ui.View {
+	if r.Kind != app.Update {
+		return cell(r.Text(), statusStyle(r))
+	}
+	return ui.VBox(
+		ui.Label(r.Text()).Style(statusStyle(r)),
+		ui.HBox(ui.Button("Update").Enabled(!w.busy).OnClick(func() { w.updateOne(r) })),
+	).Spacing(6).Padding(8).CrossAlign(layout.CrossStart)
+}
+
+// install updates what has an update (only the addons in repos, if there are any) and looks again.
+func (w *window) install(ctx context.Context, key string, repos []string) ([]app.Row, string, bool, error) {
+	rep, err := w.svc.Update(ctx, key, repos, false)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -282,7 +302,7 @@ func (w *window) table() ui.View {
 		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View {
 			return ui.HBox(ui.VBox(ui.Label(r.Installed), ui.Label(r.Mode).Style(modern.MutedText)).Spacing(2)).Padding(8)
 		}).Width(110),
-		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(170),
+		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return w.statusCell(r) }).Width(170),
 	).ID("addons").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("my:", id, w.refreshRows) }) })
 }
 
