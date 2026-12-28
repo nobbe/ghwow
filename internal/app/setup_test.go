@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ghwow/internal/config"
+	"ghwow/internal/discover"
 )
 
 func setupService(t *testing.T) *Service {
@@ -103,6 +104,13 @@ func TestAddClientsCannotMakeTheFolderOrReadABrokenConfig(t *testing.T) {
 }
 
 func TestFindClientsLooksUnderHome(t *testing.T) {
+	old := systemEnv
+	t.Cleanup(func() { systemEnv = old })
+	systemEnv = func() discover.Env {
+		env := old()
+		env.Running, env.Prefixes = nil, nil // not the game that happens to run here
+		return env
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)

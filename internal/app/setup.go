@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"ghwow/internal/config"
@@ -24,19 +23,11 @@ func (s *Service) NeedsSetup() bool {
 }
 
 // FindClients looks for installed clients where the game and its launchers keep them.
-func (s *Service) FindClients() []FoundClient {
-	home, _ := os.UserHomeDir()
-	env := discover.Env{Home: home}
-	for _, name := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
-		if v := os.Getenv(name); v != "" {
-			env.ProgramFiles = append(env.ProgramFiles, v)
-		}
-	}
-	if runtime.GOOS == "windows" {
-		env.ProgramFiles = append(env.ProgramFiles, `C:\Program Files (x86)`, `C:\Program Files`)
-	}
-	return discover.Find(env)
-}
+func (s *Service) FindClients() []FoundClient { return discover.Find(systemEnv()) }
+
+// systemEnv is what the search looks at (tests replace it, so that a game running on the
+// computer that runs the tests is not found).
+var systemEnv = discover.SystemEnv
 
 // addonsDirOf turns what a person points at (the AddOns folder, the Interface folder above it, or
 // the client's own folder such as _retail_) into the AddOns folder.

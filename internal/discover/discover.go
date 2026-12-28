@@ -18,6 +18,13 @@ type Env struct {
 	Home string
 	// ProgramFiles are the Windows folders for programs ("C:\Program Files (x86)" ...).
 	ProgramFiles []string
+	// Roots are the tops of the Windows drives ("D:\"): the game is often kept right under one.
+	Roots []string
+	// Running are paths of running game processes (their program and working folder): wherever the
+	// game is installed, a running game gives it away.
+	Running []string
+	// Prefixes are Wine prefixes of running game or Battle.net processes.
+	Prefixes []string
 }
 
 // Found is one client that was found.
@@ -68,7 +75,7 @@ func installs(env Env) []string {
 			out = append(out, dir)
 		}
 	}
-	for _, p := range winePrefixes(env.Home) {
+	for _, p := range append(winePrefixes(env.Home), env.Prefixes...) {
 		for _, pf := range []string{"Program Files (x86)", "Program Files"} {
 			add(filepath.Join(p, "drive_c", pf, "World of Warcraft"))
 		}
@@ -76,11 +83,39 @@ func installs(env Env) []string {
 	for _, pf := range env.ProgramFiles {
 		add(filepath.Join(pf, "World of Warcraft"))
 	}
+	for _, root := range env.Roots {
+		for _, sub := range rootPlaces {
+			add(filepath.Join(root, sub, "World of Warcraft"))
+		}
+	}
+	for _, path := range env.Running {
+		if dir := installOf(path); dir != "" {
+			add(dir)
+		}
+	}
 	if env.Home != "" {
 		add("/Applications/World of Warcraft")
 		add(filepath.Join(env.Home, "Applications", "World of Warcraft"))
 	}
 	return out
+}
+
+// rootPlaces are the folders on a drive where the game is usually put.
+var rootPlaces = []string{"", "Games", "Program Files (x86)", "Program Files", filepath.Join("Games", "Blizzard")}
+
+// installOf finds the World of Warcraft folder a path belongs to (the program, a client folder or
+// a file in it): the nearest folder above it that has clients in it.
+func installOf(path string) string {
+	for dir := filepath.Clean(path); ; {
+		if len(clientsIn(dir)) > 0 {
+			return dir
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+		dir = up
+	}
 }
 
 // winePrefixes are the places a Wine prefix is kept by the common tools.
