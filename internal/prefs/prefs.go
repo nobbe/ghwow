@@ -14,8 +14,14 @@ import (
 // Shared is what the sync carries from one machine to the next.
 type Shared struct {
 	// AutoUpdate installs the updates a check finds when the window opens.
-	AutoUpdate bool `json:"auto_update,omitempty"`
+	AutoUpdate bool `json:"auto_update"`
+	// SkipLaunchUpdate leaves the addons alone when Battle.net or the game starts. It is the
+	// opposite way round so that a file without it means what ghwow always did: update.
+	SkipLaunchUpdate bool `json:"skip_launch_update"`
 }
+
+// UpdatesOnLaunch says that the addons are updated when Battle.net or the game starts.
+func (s Shared) UpdatesOnLaunch() bool { return !s.SkipLaunchUpdate }
 
 // Prefs is the whole file.
 type Prefs struct {

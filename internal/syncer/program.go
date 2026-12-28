@@ -33,6 +33,9 @@ func mergeShared(base, local, remote prefs.Shared) prefs.Shared {
 	if local.AutoUpdate != base.AutoUpdate {
 		out.AutoUpdate = local.AutoUpdate
 	}
+	if local.SkipLaunchUpdate != base.SkipLaunchUpdate {
+		out.SkipLaunchUpdate = local.SkipLaunchUpdate
+	}
 	return out
 }
 
@@ -92,9 +95,7 @@ func fetchProgram(ctx context.Context, tr Transport) (v prefs.Shared, token stri
 }
 
 func putProgram(ctx context.Context, tr Transport, token, host string, v prefs.Shared) error {
-	out, err := json.MarshalIndent(struct {
-		AutoUpdate bool `json:"auto_update"`
-	}{v.AutoUpdate}, "", "  ")
+	out, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}

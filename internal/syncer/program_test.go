@@ -123,3 +123,22 @@ func TestAFailingPutIsAnError(t *testing.T) {
 		t.Fatal("the put failed")
 	}
 }
+
+func TestEachSettingTravelsOnItsOwn(t *testing.T) {
+	a := newWorld(t)
+	b := otherMachine(a)
+	both := prefs.Shared{AutoUpdate: true, SkipLaunchUpdate: true}
+	a.program(both, Options{Action: Both})
+	r := b.program(prefs.Shared{}, Options{Action: Both})
+	if !r.Pulled || r.Merged != both {
+		t.Fatalf("both came: %+v", r)
+	}
+	// b turns only the launch update back on; a's other setting stays
+	back := prefs.Shared{AutoUpdate: true}
+	if r = b.program(back, Options{Action: Both}); !r.Pushed || r.Merged != back {
+		t.Fatalf("%+v", r)
+	}
+	if r = a.program(both, Options{Action: Both}); !r.Pulled || r.Merged != back {
+		t.Fatalf("%+v", r)
+	}
+}

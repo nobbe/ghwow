@@ -16,6 +16,8 @@ type Settings struct {
 	SyncSettings bool
 	// AutoUpdate says that the window installs the updates it finds when it opens.
 	AutoUpdate bool
+	// UpdateOnLaunch says that the addons are updated when Battle.net or the game starts.
+	UpdateOnLaunch bool
 }
 
 // Settings reads the settings.
@@ -28,7 +30,8 @@ func (s *Service) Settings() (Settings, error) {
 	if sync == "" {
 		sync = root.Sync.Dir
 	}
-	return Settings{Sync: sync, SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: s.loadPrefs().AutoUpdate}, nil
+	p := s.loadPrefs()
+	return Settings{Sync: sync, SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: p.AutoUpdate, UpdateOnLaunch: p.UpdatesOnLaunch()}, nil
 }
 
 // errNoSync is what turning on the sync of settings says when there is no sync.
@@ -57,5 +60,12 @@ func (s *Service) SetSyncSettings(on bool) error {
 func (s *Service) SetAutoUpdate(on bool) error {
 	p := s.loadPrefs()
 	p.AutoUpdate = on
+	return s.savePrefs(p)
+}
+
+// SetUpdateOnLaunch says whether the addons are updated when Battle.net or the game starts.
+func (s *Service) SetUpdateOnLaunch(on bool) error {
+	p := s.loadPrefs()
+	p.SkipLaunchUpdate = !on
 	return s.savePrefs(p)
 }

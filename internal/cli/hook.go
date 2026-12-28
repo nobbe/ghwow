@@ -15,6 +15,7 @@ import (
 	"ghwow/internal/install"
 	"ghwow/internal/lock"
 	"ghwow/internal/lutris"
+	"ghwow/internal/prefs"
 	"ghwow/internal/syncer"
 )
 
@@ -273,7 +274,9 @@ func (a *App) cmdPrelaunch(ctx context.Context, args []string) error {
 	defer unlock()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))
 	defer cancel()
-	res := a.prelaunchWork(ctx, a.selector(c), releasesOnly)
+	// The setting is read here, where the Lutris hook and the watcher both end up.
+	updateAddons := prefs.Load(prefs.Path(a.Paths.State)).UpdatesOnLaunch()
+	res := a.prelaunchWork(ctx, a.selector(c), releasesOnly, updateAddons)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		res.errors = append(res.errors, fmt.Sprintf("stopped after %gs (will try again next start)", timeout))
 	}
@@ -298,11 +301,24 @@ func (a *App) lock(ctx context.Context, wait time.Duration) (func(), error) {
 
 // prelaunchWork updates what it can until ctx ends. An addon that is in the middle of being put in
 // place is finished first, so a timeout never leaves a half-installed folder.
-func (a *App) prelaunchWork(ctx context.Context, sel config.Selector, releasesOnly bool) outcome {
+//
+// With updateAddons off (the setting "Update addons when Battle.net starts") no addon is installed
+// or updated and no new addon from another machine is installed; the program settings and the
+// addons' saved settings are still synced.
+func (a *App) prelaunchWork(ctx context.Context, sel config.Selector, releasesOnly, updateAddons bool) outcome {
 	var res outcome
 	root, err := a.loadRoot()
 	if err != nil {
 		return outcome{errors: []string{firstLine(err)}}
+	}
+	if !updateAddons {
+		if tr, err := a.transport(root); err != nil {
+			res.errors = append(res.errors, firstLine(err))
+		} else if tr != nil {
+			res.add(a.programOutcome(ctx, tr, syncer.Pull))
+		}
+		res.add(a.autoSettings(ctx, root, sel, syncer.Pull))
+		return res
 	}
 	res.add(a.autoList(ctx, root, sel, syncer.Pull, releasesOnly)) // addons added on the other machine come first
 	views, err := readViews(root, sel)

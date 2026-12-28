@@ -19,8 +19,11 @@ func TestSaveAndLoadKeepEverything(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	b, _ := os.ReadFile(path)
-	if string(b) != "{\"client\":\"p/forever\",\"auto_update\":true}\n" {
+	if string(b) != "{\"client\":\"p/forever\",\"auto_update\":true,\"skip_launch_update\":false}\n" {
 		t.Fatalf("the shared fields sit beside the others: %s", b)
+	}
+	if !(Shared{}).UpdatesOnLaunch() || (Shared{SkipLaunchUpdate: true}).UpdatesOnLaunch() {
+		t.Fatal("updating on launch is the default")
 	}
 	os.WriteFile(path, []byte("{not json"), 0o644)
 	if got := Load(path); got != (Prefs{}) {

@@ -65,3 +65,51 @@ func TestHooksSyncTheProgramSettingsToo(t *testing.T) {
 		t.Fatal("the sync command fails on a damaged file")
 	}
 }
+
+func TestPrelaunchLeavesTheAddonsAloneWhenTheSettingIsOff(t *testing.T) {
+	a, b, remote := syncedPair(t)
+	a.src.release["o/new"] = a.src.release["o/rel-addon"]
+	b.src.release["o/new"] = b.src.release["o/rel-addon"]
+	a.must("add", "o/new")
+	a.must("postexit")
+	os.WriteFile(a.svFile("Main.lua"), []byte("Main = {7}\n"), 0o644)
+	a.must("postexit")
+	// the other machine has turned the setting off, and says so in the sync target
+	os.WriteFile(filepath.Join(remote, "ghwow.program.json"), []byte("{\"auto_update\": true, \"skip_launch_update\": true}\n"), 0o644)
+	b.must("prelaunch") // the setting is read before the work, so this run still updates; it brings the setting down
+	if got := prefs.Load(b.prefsPath()); !got.SkipLaunchUpdate || !got.AutoUpdate {
+		t.Fatalf("the settings came down: %+v", got)
+	}
+	a.src.release["o/later"] = a.src.release["o/rel-addon"]
+	b.src.release["o/later"] = b.src.release["o/rel-addon"]
+	a.must("add", "o/later")
+	a.must("postexit")
+	b.must("prelaunch")
+	for _, ad := range b.config().Prefixes[0].Addons {
+		if ad.Repo == "o/later" {
+			t.Fatal("no new addon is installed while the setting is off")
+		}
+	}
+	contains(t, read(t, filepath.Join(b.dir, "prelaunch.log")), "forever settings")
+	if err := prefs.Save(b.prefsPath(), prefs.Prefs{}); err != nil {
+		t.Fatal(err)
+	}
+	b.must("prelaunch")
+	found := false
+	for _, ad := range b.config().Prefixes[0].Addons {
+		found = found || ad.Repo == "o/later"
+	}
+	if !found {
+		t.Fatal("with the setting on, it is taken")
+	}
+}
+
+func TestPrelaunchWithTheSettingOffReportsAProblemWithTheSyncTarget(t *testing.T) {
+	w := newWorld(t, twoPrefixes)
+	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
+	prefs.Save(w.prefsPath(), prefs.Prefs{Shared: prefs.Shared{SkipLaunchUpdate: true}})
+	os.MkdirAll(filepath.Join(w.dir, "remote"), 0o755)
+	os.WriteFile(filepath.Join(w.dir, "remote", "ghwow.program.json"), []byte("{nope"), 0o644)
+	w.must("prelaunch")
+	contains(t, read(t, filepath.Join(w.dir, "prelaunch.log")), "program settings")
+}

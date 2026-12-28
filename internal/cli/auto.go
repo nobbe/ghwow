@@ -49,13 +49,20 @@ func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Select
 		}
 		return res
 	}
+	res.add(a.programOutcome(ctx, tr, action))
+	for _, p := range prefixesOf(root, sel) {
+		res.add(a.listOf(ctx, root, tr, p, syncer.Options{Action: action, ReleasesOnly: releasesOnly}))
+	}
+	return res
+}
+
+// programOutcome syncs the program settings for a hook.
+func (a *App) programOutcome(ctx context.Context, tr syncer.Transport, action syncer.Action) outcome {
+	var res outcome
 	if line, err := a.programSync(ctx, tr, syncer.Options{Action: action}); err != nil {
 		res.errors = append(res.errors, firstLine(err))
 	} else if line != "" {
 		res.info = append(res.info, line)
-	}
-	for _, p := range prefixesOf(root, sel) {
-		res.add(a.listOf(ctx, root, tr, p, syncer.Options{Action: action, ReleasesOnly: releasesOnly}))
 	}
 	return res
 }

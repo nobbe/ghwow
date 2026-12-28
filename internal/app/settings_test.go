@@ -83,3 +83,20 @@ func TestSettingsShowAFolderSync(t *testing.T) {
 		t.Fatalf("%+v %v", st, err)
 	}
 }
+
+func TestUpdateOnLaunchIsOnUnlessTurnedOff(t *testing.T) {
+	e := newEnv(t)
+	if st, _ := e.s.Settings(); !st.UpdateOnLaunch {
+		t.Fatal("what ghwow always did: update")
+	}
+	if err := e.s.SetUpdateOnLaunch(false); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.s.Settings(); st.UpdateOnLaunch {
+		t.Fatal("off")
+	}
+	e.s.SetUpdateOnLaunch(true)
+	if st, _ := e.s.Settings(); !st.UpdateOnLaunch {
+		t.Fatal("on again")
+	}
+}
