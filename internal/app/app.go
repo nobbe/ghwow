@@ -5,20 +5,18 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"ghwow/internal/atomicfile"
 	"ghwow/internal/client"
 	"ghwow/internal/config"
 	"ghwow/internal/install"
 	"ghwow/internal/lock"
+	"ghwow/internal/prefs"
 	"ghwow/internal/search"
 	"ghwow/internal/state"
 )
@@ -283,30 +281,12 @@ func (s *Service) Update(ctx context.Context, key string, repos []string, force 
 // ------------------------------------------------------------------ choice ---
 
 // choiceFile remembers which client the window had open.
-func (s *Service) choiceFile() string { return filepath.Join(filepath.Dir(s.Paths.State), "ui.json") }
+func (s *Service) choiceFile() string { return prefs.Path(s.Paths.State) }
 
-// prefs is what ui.json holds: the window's own choices.
-type prefs struct {
-	Client     string `json:"client,omitempty"`
-	AutoUpdate bool   `json:"auto_update,omitempty"` // install the updates a check finds, when the window opens
-}
+// loadPrefs and savePrefs read and write ui.json, next to the state.
+func (s *Service) loadPrefs() prefs.Prefs { return prefs.Load(s.choiceFile()) }
 
-// loadPrefs reads ui.json; a damaged or missing file is the same as none.
-func (s *Service) loadPrefs() prefs {
-	var p prefs
-	if b, err := os.ReadFile(s.choiceFile()); err == nil {
-		_ = json.Unmarshal(b, &p)
-	}
-	return p
-}
-
-func (s *Service) savePrefs(p prefs) error {
-	b, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(s.choiceFile(), append(b, '\n'), 0o644)
-}
+func (s *Service) savePrefs(p prefs.Prefs) error { return prefs.Save(s.choiceFile(), p) }
 
 // Choose gives the client to open: the one chosen last time if it is still there and can be used,
 // otherwise the first usable one. "" means there is none.

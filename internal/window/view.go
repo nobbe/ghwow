@@ -90,8 +90,6 @@ func (w *window) start() {
 		return
 	}
 	w.clients = clients
-	st, err := w.svc.Settings()
-	w.autoUpdate = err == nil && st.AutoUpdate
 	items := make([]wui.DropDownItem, len(clients))
 	for i, c := range clients {
 		items[i] = wui.DropDownItem{Text: c.Key, Disabled: c.Err != ""}
@@ -116,6 +114,8 @@ func (w *window) open(key string) {
 		return
 	}
 	w.set(rows, "", false)
+	st, err := w.svc.Settings() // read again: the sync may have brought a new value
+	w.autoUpdate = err == nil && st.AutoUpdate
 	w.checkRun(w.autoUpdate)
 }
 

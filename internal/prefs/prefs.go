@@ -1,0 +1,45 @@
+// Package prefs is the program's own settings: what the window remembers in ui.json, next to the
+// state. Shared is the part that is kept in step between machines by the sync; the rest belongs to
+// this machine.
+package prefs
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"ghwow/internal/atomicfile"
+)
+
+// Shared is what the sync carries from one machine to the next.
+type Shared struct {
+	// AutoUpdate installs the updates a check finds when the window opens.
+	AutoUpdate bool `json:"auto_update,omitempty"`
+}
+
+// Prefs is the whole file.
+type Prefs struct {
+	Client string `json:"client,omitempty"` // the client the window had open; each machine has its own
+	Shared
+}
+
+// Path is where the file is, given the path of the state file.
+func Path(statePath string) string { return filepath.Join(filepath.Dir(statePath), "ui.json") }
+
+// Load reads the file; a missing or damaged file is the same as an empty one.
+func Load(path string) Prefs {
+	var p Prefs
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &p)
+	}
+	return p
+}
+
+// Save writes the file.
+func Save(path string, p Prefs) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(path, append(b, '\n'), 0o644)
+}

@@ -69,6 +69,9 @@ func (w *window) settingsDialog() ui.View {
 		}),
 		hint("The window always looks for updates when it opens. On: it also installs them then. Off: you press Update all."),
 	}
+	if st.Sync != "" {
+		body = append(body, hint("This setting is kept the same on all your computers by the sync."))
+	}
 	if st.Sync == "" {
 		body = append(body, hint("Syncing is not set up. Run `ghwow sync setup --repo owner/name` to keep your addons and their settings the same on every computer."))
 	} else {

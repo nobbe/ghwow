@@ -16,6 +16,7 @@ import (
 
 	"ghwow/internal/atomicfile"
 	"ghwow/internal/config"
+	"ghwow/internal/prefs"
 )
 
 // Entry is what is installed for one addon of one client.
@@ -249,6 +250,31 @@ func (s *Store) SaveSettingsBase(key string, hashes map[string]string) error {
 	}
 	return s.modify("settings", key, hashes)
 }
+
+// ProgramBase returns the shared program settings as they were at the last sync, zero if there was
+// no sync yet.
+func (s *Store) ProgramBase() (prefs.Shared, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, err := s.read()
+	if err != nil {
+		return prefs.Shared{}, err
+	}
+	bases, err := section(t, "program")
+	if err != nil {
+		return prefs.Shared{}, err
+	}
+	var out prefs.Shared
+	if raw, ok := bases["shared"]; ok {
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return prefs.Shared{}, fmt.Errorf("%s: sync base of the program settings: %w", s.path, err)
+		}
+	}
+	return out, nil
+}
+
+// SaveProgramBase records the shared program settings that were just synced.
+func (s *Store) SaveProgramBase(v prefs.Shared) error { return s.modify("program", "shared", v) }
 
 // ByRepo indexes addons by lower-cased repo, which is how lists are compared.
 func ByRepo(addons []config.Addon) map[string]config.Addon {

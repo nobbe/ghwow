@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"ghwow/internal/config"
+	"ghwow/internal/prefs"
 )
 
 func copyFixture(t *testing.T) *Store {
@@ -241,5 +242,25 @@ func TestSettingsBaseRoundTripKeepsTheRest(t *testing.T) {
 	os.WriteFile(path, []byte("{"), 0o644)
 	if _, err := s.SettingsBase("x"); err == nil {
 		t.Fatal("a broken file")
+	}
+}
+
+func TestProgramBaseIsKeptApartFromThePrefixes(t *testing.T) {
+	s := copyFixture(t)
+	if b, err := s.ProgramBase(); err != nil || b.AutoUpdate {
+		t.Fatalf("no base yet: %+v %v", b, err)
+	}
+	if err := s.SaveProgramBase(prefs.Shared{AutoUpdate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.ProgramBase(); err != nil || !b.AutoUpdate {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if _, err := s.SyncBase("shared"); err != nil {
+		t.Fatalf("a prefix called shared is not in the way: %v", err)
+	}
+	os.WriteFile(s.Path(), []byte(`{"program":{"shared":"x"}}`), 0o644)
+	if _, err := s.ProgramBase(); err == nil {
+		t.Fatal("a damaged base is an error")
 	}
 }

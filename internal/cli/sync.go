@@ -93,6 +93,13 @@ func (a *App) syncRun(ctx context.Context, c common, opt syncer.Options) error {
 		return fmt.Errorf("no prefix named %q", sel.Prefix)
 	}
 	opt.Host, _ = os.Hostname()
+	line, err := a.programSync(ctx, tr, opt)
+	if err != nil {
+		return err
+	}
+	if line != "" {
+		fmt.Fprintln(a.Out, line)
+	}
 	failed := 0
 	for _, p := range prefixes {
 		n, err := a.syncPrefix(ctx, root, tr, p, opt)
