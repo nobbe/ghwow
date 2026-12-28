@@ -96,6 +96,7 @@ commands:
                           the Lutris pre-launch command that runs prelaunch
   prelaunch               (run by Lutris) update the addons before the game starts
   postexit                (run by Lutris) send the settings up after the game has closed
+  self-update --check     tell whether a newer ghwow has been released and where to get it
   version
 
 Choose the client with --prefix NAME and --client NAME (or GHWOW_PREFIX, GHWOW_CLIENT).
@@ -153,6 +154,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdWatch(ctx, rest)
 	case "gui":
 		err = a.cmdGUI(ctx, rest)
+	case "self-update":
+		err = a.cmdSelfUpdate(ctx, rest)
 	case "version", "--version", "-V":
 		fmt.Fprintln(a.Out, "ghwow", a.Version)
 	case "help", "--help", "-h":

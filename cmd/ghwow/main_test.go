@@ -201,3 +201,11 @@ func TestAppClientIDPrefersTheEnvironment(t *testing.T) {
 		t.Error("the environment was ignored")
 	}
 }
+
+func TestOnlyAReleaseBuildLooksForANewerGhwow(t *testing.T) {
+	for in, want := range map[string]string{"v0.2.0": "v0.2.0", "dev": "", "": "", "abc1234": ""} {
+		if got := releaseVersion(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}

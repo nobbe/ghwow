@@ -39,6 +39,10 @@ type Service struct {
 	Whence func(ctx context.Context) string
 	// CanLogin says whether a login from here can work (ghwow's own app, or the gh tool); nil: no.
 	CanLogin func() bool
+	// Version is this build ("v0.2.0"); "" for a build that is not a release, which never looks for
+	// a newer one. Now is the clock; time.Now if nil.
+	Version string
+	Now     func() time.Time
 }
 
 // Client is one WoW client that can be chosen.

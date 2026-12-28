@@ -18,6 +18,8 @@ type Settings struct {
 	AutoUpdate bool
 	// UpdateOnLaunch says that the addons are updated when Battle.net or the game starts.
 	UpdateOnLaunch bool
+	// VersionCheck says that ghwow looks once a day for a newer ghwow and tells.
+	VersionCheck bool
 }
 
 // Settings reads the settings.
@@ -31,7 +33,7 @@ func (s *Service) Settings() (Settings, error) {
 		sync = root.Sync.Dir
 	}
 	p := s.loadPrefs()
-	return Settings{Sync: sync, SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: p.AutoUpdate, UpdateOnLaunch: p.UpdatesOnLaunch()}, nil
+	return Settings{Sync: sync, SyncSettings: root.Sync.SyncsSettings(), AutoUpdate: p.AutoUpdate, UpdateOnLaunch: p.UpdatesOnLaunch(), VersionCheck: !p.NoVersionCheck}, nil
 }
 
 // errNoSync is what turning on the sync of settings says when there is no sync.

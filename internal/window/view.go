@@ -61,22 +61,24 @@ type window struct {
 	offset   int    // where the next page starts
 	hidden   int    // results so far that had nothing for the client
 
-	prog         progressState // how far the work in hand has come
-	removing     *app.Row      // the addon the remove dialog asks about
-	replacing    *replacing    // the addon the replace dialog asks about
-	settings     app.Settings  // what the settings dialog shows
-	settingsOpen bool
-	settingsErr  string
-	gh           ghState // what the settings dialog knows about GitHub
-	welcome      welcomeState
-	autoUpdate   bool // install the updates a check finds when a client is opened
-	foundM       *foundModel
-	logoImg      image.Image
-	choices      *gui.SliceListModel[wui.DropDownItem]
-	opened       map[string]bool // lines that are open: the whole text is shown
-	pics         map[string]image.Image
-	stars        map[string]app.RepoStars // of the installed addons, when they are known
-	asking       bool                     // the stars are being looked up
+	prog          progressState // how far the work in hand has come
+	removing      *app.Row      // the addon the remove dialog asks about
+	replacing     *replacing    // the addon the replace dialog asks about
+	settings      app.Settings  // what the settings dialog shows
+	settingsOpen  bool
+	settingsErr   string
+	gh            ghState // what the settings dialog knows about GitHub
+	welcome       welcomeState
+	autoUpdate    bool // install the updates a check finds when a client is opened
+	foundM        *foundModel
+	logoImg       image.Image
+	choices       *gui.SliceListModel[wui.DropDownItem]
+	opened        map[string]bool // lines that are open: the whole text is shown
+	pics          map[string]image.Image
+	stars         map[string]app.RepoStars // of the installed addons, when they are known
+	asking        bool                     // the stars are being looked up
+	newVersion    app.NewVersion           // a newer ghwow that is out, if there is one
+	versionHidden bool                     // the person put the line about it away
 }
 
 func newWindow(svc *app.Service) *window {
@@ -98,6 +100,7 @@ func (w *window) start() {
 		w.beginSetup()
 		return
 	}
+	w.askVersion()
 	clients, err := w.svc.Clients()
 	if err != nil {
 		w.message = err.Error()
@@ -352,7 +355,7 @@ func (w *window) content() ui.View {
 	if w.good {
 		msgStyle = modern.Success
 	}
-	return ui.VBox(
+	return ui.VBox(append(w.versionLine(),
 		ui.HBox(
 			ui.Image(w.logo()).ContentSize(64, 64),
 			ui.VBox(ui.Label("ghwow").Style("app-title"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(0).MainWeight(1),
@@ -363,7 +366,7 @@ func (w *window) content() ui.View {
 		w.body(n),
 		w.busyBar(),
 		ui.Label(w.message).Style(msgStyle),
-	).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
+	)...).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
 }
 
 // body is what is under the mode bar: the client's addons or the search.

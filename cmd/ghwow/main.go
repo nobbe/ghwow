@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -103,6 +104,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		Login:    loginMethod(gh, login, github.DeviceClientID),
 		CanLogin: func() bool { return github.DeviceClientID != "" || github.GhInstalled() },
 		Whence:   whence(gh, login),
+		Version:  releaseVersion(version),
 	}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }
@@ -159,4 +161,13 @@ func whence(gh *github.GhToken, login *github.Login) func(ctx context.Context) s
 		s, _ := github.Where(ctx, gh, login)
 		return string(s)
 	}
+}
+
+// releaseVersion is the version when this is a release build ("v0.2.0"), "" for any other build:
+// only a release looks for a newer one.
+func releaseVersion(v string) string {
+	if strings.HasPrefix(v, "v") {
+		return v
+	}
+	return ""
 }

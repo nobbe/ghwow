@@ -47,6 +47,10 @@ make build        # -> bin/ghwow
 
 On Linux the first start puts an icon and a menu entry under `~/.local/share`.
 
+Once a day the window asks GitHub whether a newer ghwow has been released and says so at the top,
+with a button to the release page. It only tells: nothing is downloaded or installed. Turn it off with
+"Look for a newer ghwow" in the settings. `ghwow self-update --check` asks right away.
+
 ## First use
 
 Start `ghwow`. With no config yet the window looks for your game itself (Wine and Lutris prefixes,
@@ -75,6 +79,7 @@ ghwow star REPO...          star addons on GitHub (unstar takes it away)
 ghwow watch                 update when Battle.net starts; send the settings up when the game closes
 ghwow sync [pull|push|status|setup]
 ghwow hook install|remove|status    the Lutris pre-launch command
+ghwow self-update --check   is a newer ghwow out?
 ```
 
 ## Syncing
@@ -114,7 +119,8 @@ updates is the *Update addons when Battle.net starts* setting.
 ## Settings
 
 The cog in the window: update addons automatically; update when Battle.net starts; sync the addons'
-own settings. The first two are part of what is synced, so they are the same on all your computers.
+own settings; look for a newer ghwow. The two about updating are part of what is synced, so they are the
+same on all your computers.
 What ghwow did and how long it took is written to `ghwow.log` in its state folder.
 
 ## License

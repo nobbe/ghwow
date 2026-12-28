@@ -8,6 +8,8 @@ import (
 	"github.com/golang-gui/goui/theme/modern"
 	"github.com/golang-gui/goui/ui"
 	wui "github.com/golang-gui/goui/widgets/ui"
+
+	"ghwow/internal/app"
 )
 
 // cogPath is a cog with eight teeth, drawn on the same 24 by 24 grid as the stars.
@@ -82,6 +84,17 @@ func (w *window) settingsDialog() ui.View {
 			w.change(func() error { return w.svc.SetUpdateOnLaunch(on) }, func() { w.settings.UpdateOnLaunch = on })
 		}),
 		hint("Applies when ghwow is running (this window or `ghwow watch`) and to the Lutris hook. Off: the addons are left as they are; only the settings are synced."),
+	)
+	body = append(body,
+		wui.Switch("Look for a newer ghwow").Checked(st.VersionCheck).OnChange(func(on bool) {
+			w.change(func() error { return w.svc.SetVersionCheck(on) }, func() {
+				w.settings.VersionCheck = on
+				if !on {
+					w.newVersion = app.NewVersion{}
+				}
+			})
+		}),
+		hint("Once a day ghwow asks GitHub for the newest release of ghwow and tells you here. It installs nothing, and nothing about you is sent."),
 	)
 	if st.Sync != "" {
 		body = append(body, hint("These two settings are kept the same on all your computers by the sync."))

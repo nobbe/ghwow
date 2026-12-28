@@ -1,0 +1,58 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"ghwow/internal/selfupdate"
+)
+
+// checkEvery is how long an answer about the newest ghwow is kept before GitHub is asked again.
+const checkEvery = 24 * time.Hour
+
+// NewVersion is a newer ghwow than this one.
+type NewVersion struct {
+	Version string // "v0.2.1"
+	URL     string // the page of the release
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// NewVersion says whether a newer ghwow has been released ("" Version: no). GitHub is asked at most
+// once a day, and not at all when the person has turned the check off or this is not a release
+// build; force asks now whatever the person's wish is (for `ghwow self-update --check`).
+func (s *Service) NewVersion(ctx context.Context, force bool) (NewVersion, error) {
+	p := s.loadPrefs()
+	if s.Version == "" || (!force && p.NoVersionCheck) {
+		return NewVersion{}, nil
+	}
+	if age := s.now().Sub(time.Unix(p.LastCheck, 0)); force || p.LastCheck == 0 || age >= checkEvery || age < 0 {
+		info, err := selfupdate.Check(ctx, s.Source, s.Version)
+		if err != nil {
+			return NewVersion{}, err
+		}
+		p = s.loadPrefs() // it may have changed while GitHub was asked
+		p.LastCheck, p.LatestSeen = s.now().Unix(), info.Latest
+		if err := s.savePrefs(p); err != nil {
+			return NewVersion{}, err
+		}
+	}
+	// compared with this build every time: after an update the answer from before is old news
+	// (the file is a person's to edit: the tag is checked again before it goes into a link)
+	if selfupdate.ValidTag(p.LatestSeen) && selfupdate.Newer(s.Version, p.LatestSeen) {
+		return NewVersion{Version: p.LatestSeen, URL: selfupdate.PageOf(p.LatestSeen)}, nil
+	}
+	return NewVersion{}, nil
+}
+
+// SetVersionCheck turns the daily look for a newer ghwow on or off.
+func (s *Service) SetVersionCheck(on bool) error {
+	p := s.loadPrefs()
+	p.NoVersionCheck = !on
+	return s.savePrefs(p)
+}
