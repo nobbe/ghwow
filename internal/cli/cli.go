@@ -50,6 +50,8 @@ type App struct {
 	// HasDisplay says whether a window can be shown (not so over ssh); nil means no.
 	HasDisplay func() bool
 	Version    string
+	// SelfPath is the program that runs (the one `self-update` replaces); "" leaves it out.
+	SelfPath string
 	// Hook keeps the Lutris game file in step with the config; nil leaves Lutris alone.
 	Hook *lutris.Hook
 	// Now is the clock; time.Now if nil. Notify shows a desktop message; nil shows none.
@@ -96,7 +98,7 @@ commands:
                           the Lutris pre-launch command that runs prelaunch
   prelaunch               (run by Lutris) update the addons before the game starts
   postexit                (run by Lutris) send the settings up after the game has closed
-  self-update --check     tell whether a newer ghwow has been released and where to get it
+  self-update [--check]   install the newest ghwow over this one (--check only tells whether there is one)
   version
 
 Choose the client with --prefix NAME and --client NAME (or GHWOW_PREFIX, GHWOW_CLIENT).

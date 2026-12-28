@@ -120,6 +120,33 @@ func TestAnAnswerThatCannotBeKeptIsAnError(t *testing.T) {
 	}
 }
 
+func TestUpgradeAsksForARelease(t *testing.T) {
+	s, _ := versionService(t, "dev", &releases{tag: "v0.2.1"})
+	if _, err := s.Upgrade(context.Background()); err == nil {
+		t.Error("a build that is no release was upgraded")
+	}
+	s.Version = "v0.2.0"
+	s.Exe = func() (string, error) { return "", errors.New("no program") }
+	if _, err := s.Upgrade(context.Background()); err == nil {
+		t.Error("an unknown program was replaced")
+	}
+	s.Exe = func() (string, error) { return filepath.Join(t.TempDir(), "ghwow"), nil }
+	if _, err := s.Upgrade(context.Background()); err == nil { // the fake release has no files to install
+		t.Error("a release without a build was installed")
+	}
+	s.Version = "v0.2.1"
+	if _, err := s.Upgrade(context.Background()); err == nil {
+		t.Error("nothing newer: nothing to install")
+	}
+	if p, err := s.exe(); err != nil || p == "" {
+		t.Errorf("%q %v", p, err)
+	}
+	s.Exe = nil
+	if p, err := s.exe(); err != nil || p == "" {
+		t.Errorf("the running program: %q %v", p, err)
+	}
+}
+
 func TestTheClockIsTimeNowByDefault(t *testing.T) {
 	if d := time.Since((&Service{}).now()); d < 0 || d > time.Minute {
 		t.Errorf("%v", d)

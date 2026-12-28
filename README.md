@@ -48,8 +48,12 @@ make build        # -> bin/ghwow
 On Linux the first start puts an icon and a menu entry under `~/.local/share`.
 
 Once a day the window asks GitHub whether a newer ghwow has been released and says so at the top,
-with a button to the release page. It only tells: nothing is downloaded or installed. Turn it off with
-"Look for a newer ghwow" in the settings. `ghwow self-update --check` asks right away.
+with an **Upgrade** button. Nothing is installed until you press it. The button downloads the archive
+for your system from the release, checks it against the `SHA256SUMS` of that release, and replaces
+the program that is running; start ghwow again to use the new one. (The checksum tells a broken
+download from a whole one. It is not a signature: releases are not signed yet.) Turn the daily look
+off with "Look for a newer ghwow" in the settings. On the command line, `ghwow self-update --check`
+tells and `ghwow self-update` upgrades. A build from source (no version) never upgrades itself.
 
 ## First use
 
@@ -79,7 +83,7 @@ ghwow star REPO...          star addons on GitHub (unstar takes it away)
 ghwow watch                 update when Battle.net starts; send the settings up when the game closes
 ghwow sync [pull|push|status|setup]
 ghwow hook install|remove|status    the Lutris pre-launch command
-ghwow self-update --check   is a newer ghwow out?
+ghwow self-update [--check] upgrade ghwow itself (--check only tells if a newer one is out)
 ```
 
 ## Syncing

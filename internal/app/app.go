@@ -43,6 +43,8 @@ type Service struct {
 	// a newer one. Now is the clock; time.Now if nil.
 	Version string
 	Now     func() time.Time
+	// Exe is the program that runs, for an upgrade; selfupdate.Path if nil.
+	Exe func() (string, error)
 }
 
 // Client is one WoW client that can be chosen.

@@ -94,7 +94,7 @@ func (w *window) settingsDialog() ui.View {
 				}
 			})
 		}),
-		hint("Once a day ghwow asks GitHub for the newest release of ghwow and tells you here. It installs nothing, and nothing about you is sent."),
+		hint("Once a day ghwow asks GitHub for the newest release of ghwow and tells you at the top, with an Upgrade button. Nothing is installed until you press it, and nothing about you is sent."),
 	)
 	if st.Sync != "" {
 		body = append(body, hint("These two settings are kept the same on all your computers by the sync."))

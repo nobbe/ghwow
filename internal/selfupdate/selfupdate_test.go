@@ -10,11 +10,20 @@ import (
 )
 
 type fake struct {
-	rel github.Release
-	err error
+	rel    github.Release
+	err    error
+	assets map[int64][]byte
+	failID int64
 }
 
 func (f fake) LatestRelease(context.Context, string) (github.Release, error) { return f.rel, f.err }
+
+func (f fake) ReleaseAsset(_ context.Context, _ string, id int64) ([]byte, error) {
+	if id == f.failID {
+		return nil, errors.New("connection reset")
+	}
+	return f.assets[id], nil
+}
 
 func TestNewer(t *testing.T) {
 	for _, c := range []struct {
@@ -63,5 +72,16 @@ func TestCheck(t *testing.T) {
 		if _, err := Check(context.Background(), fake{rel: github.Release{TagName: bad}}, "v0.2.0"); err == nil || !strings.Contains(err.Error(), "odd release tag") {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+func TestIsReleaseAndPath(t *testing.T) {
+	for v, want := range map[string]bool{"v0.2.0": true, "v0.2.0-3-gabc": true, "dev": false, "": false, "test": false} {
+		if IsRelease(v) != want {
+			t.Errorf("%q", v)
+		}
+	}
+	if p, err := Path(); err != nil || p == "" {
+		t.Errorf("%q %v", p, err)
 	}
 }

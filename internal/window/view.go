@@ -79,6 +79,9 @@ type window struct {
 	asking        bool                     // the stars are being looked up
 	newVersion    app.NewVersion           // a newer ghwow that is out, if there is one
 	versionHidden bool                     // the person put the line about it away
+	upgrading     bool                     // the new ghwow is being installed
+	upgraded      string                   // the version that was installed, until ghwow is started again
+	upgradeErr    string                   // why that did not work
 }
 
 func newWindow(svc *app.Service) *window {

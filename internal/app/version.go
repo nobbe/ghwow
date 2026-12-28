@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"runtime"
 	"time"
 
 	"ghwow/internal/selfupdate"
@@ -55,4 +57,29 @@ func (s *Service) SetVersionCheck(on bool) error {
 	p := s.loadPrefs()
 	p.NoVersionCheck = !on
 	return s.savePrefs(p)
+}
+
+// Upgrade installs the newest ghwow over the running program (see selfupdate.Upgrade). The program
+// that runs goes on running; the new one is used when ghwow is started again. It answers with the
+// version that was installed.
+func (s *Service) Upgrade(ctx context.Context) (NewVersion, error) {
+	if !selfupdate.IsRelease(s.Version) {
+		return NewVersion{}, errors.New("this is not a release build, so it is not upgraded")
+	}
+	exe, err := s.exe()
+	if err != nil {
+		return NewVersion{}, err
+	}
+	info, err := selfupdate.Upgrade(ctx, s.Source, s.Version, runtime.GOOS, runtime.GOARCH, exe)
+	if err != nil {
+		return NewVersion{}, err
+	}
+	return NewVersion{Version: info.Latest, URL: info.URL}, nil
+}
+
+func (s *Service) exe() (string, error) {
+	if s.Exe != nil {
+		return s.Exe()
+	}
+	return selfupdate.Path()
 }

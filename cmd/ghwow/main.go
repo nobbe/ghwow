@@ -22,6 +22,7 @@ import (
 	"ghwow/internal/config"
 	"ghwow/internal/github"
 	"ghwow/internal/lutris"
+	"ghwow/internal/selfupdate"
 	"ghwow/internal/watch"
 )
 
@@ -83,8 +84,10 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	src := github.New(github.Chain(github.EnvToken{}, gh, login))
 	lg := applog.Open(filepath.Join(filepath.Dir(paths.State), "ghwow.log")) // what was slow or went wrong
 	src.Log = lg.Printf
+	self, _ := selfupdate.Path()
 	a := &cli.App{
-		Out: out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
+		SelfPath: self,
+		Out:      out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},
@@ -125,6 +128,9 @@ var exit = os.Exit
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if self, err := selfupdate.Path(); err == nil {
+		selfupdate.CleanOld(self) // the program an upgrade on Windows left behind
+	}
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	exit(code)

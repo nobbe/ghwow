@@ -15,9 +15,10 @@ import (
 // Repo is where ghwow's releases are published.
 const Repo = "nobbe/ghwow"
 
-// Source is the part of GitHub the check needs.
+// Source is the part of GitHub the check and the upgrade need.
 type Source interface {
 	LatestRelease(ctx context.Context, repo string) (github.Release, error)
+	ReleaseAsset(ctx context.Context, repo string, id int64) ([]byte, error)
 }
 
 // Info is the answer of a check.
@@ -36,14 +37,20 @@ func ValidTag(t string) bool { return tag.MatchString(t) }
 
 // Check asks GitHub for the newest release and compares it with this build.
 func Check(ctx context.Context, src Source, current string) (Info, error) {
+	info, _, err := latest(ctx, src, current)
+	return info, err
+}
+
+// latest is Check, and the release it looked at.
+func latest(ctx context.Context, src Source, current string) (Info, github.Release, error) {
 	rel, err := src.LatestRelease(ctx, Repo)
 	if err != nil {
-		return Info{}, fmt.Errorf("looking for a newer ghwow: %w", err)
+		return Info{}, rel, fmt.Errorf("looking for a newer ghwow: %w", err)
 	}
 	if !ValidTag(rel.TagName) {
-		return Info{}, fmt.Errorf("looking for a newer ghwow: odd release tag %q", rel.TagName)
+		return Info{}, rel, fmt.Errorf("looking for a newer ghwow: odd release tag %q", rel.TagName)
 	}
-	return Info{Current: current, Latest: rel.TagName, URL: PageOf(rel.TagName), Newer: Newer(current, rel.TagName)}, nil
+	return Info{Current: current, Latest: rel.TagName, URL: PageOf(rel.TagName), Newer: Newer(current, rel.TagName)}, rel, nil
 }
 
 // PageOf is the page of a release on GitHub.
