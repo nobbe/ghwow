@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"ghwow/internal/quiet"
 	"io"
 	"os/exec"
 	"regexp"
@@ -35,7 +36,7 @@ func GhLogin(ctx context.Context, refresh bool, scope string, show func(DeviceCo
 	if refresh {
 		args = []string{"auth", "refresh", "--hostname", "github.com", "--scopes", scope}
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
+	cmd := quiet.CommandContext(ctx, path, args...)
 	// gh may ask for Enter before it opens the browser; a pipe that is written to answers it.
 	in, err := cmd.StdinPipe()
 	if err != nil {

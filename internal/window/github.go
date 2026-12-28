@@ -4,6 +4,7 @@ package window
 
 import (
 	"context"
+	"ghwow/internal/quiet"
 	"os/exec"
 	"runtime"
 	"time"
@@ -100,7 +101,7 @@ func openPage(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = quiet.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	case "darwin":
 		cmd = exec.Command("open", url)
 	default:

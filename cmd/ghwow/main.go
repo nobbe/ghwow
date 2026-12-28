@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"ghwow/internal/quiet"
 	"io"
 	"os"
 	"os/exec"
@@ -65,7 +66,7 @@ func hasDisplay() bool {
 // notify shows a desktop message, if notify-send is there.
 func notify(title, body string) {
 	if path, err := exec.LookPath("notify-send"); err == nil {
-		_ = exec.Command(path, "-a", "ghwow", "-i", "applications-games", title, body).Run()
+		_ = quiet.Command(path, "-a", "ghwow", "-i", "applications-games", title, body).Run()
 	}
 }
 

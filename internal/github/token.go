@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"ghwow/internal/quiet"
 	"os"
 	"os/exec"
 	"strings"
@@ -69,7 +70,7 @@ func runGh(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exec.CommandContext(ctx, path, "auth", "token").Output()
+	return quiet.CommandContext(ctx, path, "auth", "token").Output()
 }
 
 type chain []TokenSource

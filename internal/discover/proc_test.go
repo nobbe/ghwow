@@ -3,6 +3,7 @@ package discover
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -146,5 +147,19 @@ func TestSystemEnvKnowsThisComputer(t *testing.T) {
 	}
 	if other := systemEnvOn("linux", func(string) bool { return true }); len(other.Roots) != 0 {
 		t.Errorf("drives on linux: %v", other.Roots)
+	}
+}
+
+func TestRunReallyRunsAProgram(t *testing.T) {
+	name, args := "sh", []string{"-c", "echo hello"}
+	if runtime.GOOS == "windows" {
+		name, args = "cmd", []string{"/c", "echo hello"}
+	}
+	out, err := run(name, args...)
+	if err != nil || !strings.Contains(string(out), "hello") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, err := run("a-program-that-does-not-exist"); err == nil {
+		t.Error("a missing program was reported as run")
 	}
 }
