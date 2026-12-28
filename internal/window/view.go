@@ -241,6 +241,9 @@ func (w *window) updateOne(r app.Row) {
 	})
 }
 
+// starHeight is how high the star button is (an icon beside a number); the update button is as high.
+const starHeight = 36
+
 // updateIcon is an arrow down into a tray, in the gold of the stars.
 var updateIcon = drawn(`<path d="M12 3.5 V14.5 M7.2 10 L12 14.8 L16.8 10 M5 19.5 H19" fill="none" stroke="#F2B632" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`)
 
@@ -253,7 +256,7 @@ func (w *window) statusCell(r app.Row) ui.View {
 	return ui.HBox(
 		ui.Label(r.Text()).Style(statusStyle(r)),
 		// a button like the star's
-		ui.HBox(ui.Button().Content(ui.Icon(updateIcon).Size(18)).Tooltip("Update "+r.Name()).
+		ui.HBox(ui.Button().Content(ui.Icon(updateIcon).Size(18)).MinSize(starHeight, starHeight).Tooltip("Update "+r.Name()).
 			Enabled(!w.busy).OnClick(func() { w.updateOne(r) })).Padding(4),
 	).Spacing(2).Padding(4).CrossAlign(layout.CrossCenter)
 }
