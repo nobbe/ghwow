@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -34,11 +35,14 @@ func runningOn(goos, procRoot string) (paths, prefixes []string) {
 	case "linux":
 		return fromProc(procRoot)
 	case "windows":
+		// only this person's own session: another user's game says nothing about where ours is
 		out, _ := run("powershell", "-NoProfile", "-NonInteractive", "-Command",
-			`Get-CimInstance Win32_Process -Filter "Name like 'Wow%.exe'" | ForEach-Object { $_.ExecutablePath }`)
+			`$s = (Get-Process -Id $PID).SessionId; `+
+				`Get-CimInstance Win32_Process -Filter "Name like 'Wow%.exe'" | `+
+				`Where-Object { $_.SessionId -eq $s } | ForEach-Object { $_.ExecutablePath }`)
 		return nonEmptyLines(out), nil
 	case "darwin":
-		out, _ := run("ps", "-axo", "args=")
+		out, _ := run("ps", "-U", strconv.Itoa(os.Getuid()), "-o", "args=") // our own processes only
 		return macApps(out), nil
 	}
 	return nil, nil

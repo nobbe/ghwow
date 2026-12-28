@@ -8,7 +8,7 @@ import (
 // SystemEnv describes this computer: the home folder, the program folders, the drives and what is
 // running now.
 func SystemEnv() Env {
-	return systemEnvOn(runtime.GOOS, func(p string) bool { _, err := os.Stat(p); return err == nil })
+	return systemEnvOn(runtime.GOOS, usableDrive)
 }
 
 func systemEnvOn(goos string, exists func(string) bool) Env {
@@ -27,7 +27,7 @@ func systemEnvOn(goos string, exists func(string) bool) Env {
 	return env
 }
 
-// driveRoots lists the Windows drives that exist ("C:\" to "Z:\").
+// driveRoots lists the Windows drives that can be used ("C:\" to "Z:\").
 func driveRoots(exists func(string) bool) []string {
 	var out []string
 	for c := 'C'; c <= 'Z'; c++ {

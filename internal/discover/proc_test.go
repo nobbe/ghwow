@@ -3,6 +3,7 @@ package discover
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,14 @@ func TestRunningAsksTheToolOfEachSystem(t *testing.T) {
 	if paths, _ := runningOn("darwin", ""); asked != "ps" || len(paths) != 1 {
 		t.Errorf("%q %v", asked, paths)
 	}
+	run = func(name string, args ...string) ([]byte, error) {
+		if !strings.Contains(strings.Join(args, " "), "-U "+strconv.Itoa(os.Getuid())) {
+			t.Errorf("not limited to our own processes: %v", args)
+		}
+		return nil, nil
+	}
+	runningOn("darwin", "")
+	run = func(name string, args ...string) ([]byte, error) { return []byte("/x/Wow.exe\n"), nil }
 	if paths, prefixes := runningOn("plan9", ""); paths != nil || prefixes != nil {
 		t.Errorf("%v %v", paths, prefixes)
 	}
@@ -103,6 +112,12 @@ func TestGamesRightUnderADriveAreFound(t *testing.T) {
 	got := Find(Env{Roots: []string{drive, filepath.Join(drive, "missing")}})
 	if len(got) != 1 || got[0].Name != "retail" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestUsableDrive(t *testing.T) {
+	if !usableDrive(t.TempDir()) || usableDrive(filepath.Join(t.TempDir(), "missing")) {
+		t.Error("a folder that exists is usable, one that does not is not")
 	}
 }
 
