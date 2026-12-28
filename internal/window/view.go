@@ -63,6 +63,7 @@ type window struct {
 
 	prog          progressState // how far the work in hand has come
 	removing      *app.Row      // the addon the remove dialog asks about
+	reinstalling  *reinstallAsk // what the reinstall dialog asks about
 	replacing     *replacing    // the addon the replace dialog asks about
 	matching      *matching     // what was found for an addon that is not from GitHub
 	settings      app.Settings  // what the settings dialog shows
@@ -392,6 +393,7 @@ func (w *window) body(updates int) ui.View {
 			ui.Button("Check").Enabled(!w.busy && w.current != "").OnClick(w.check),
 			ui.Button().Content(ui.Label("Update all").Style(modern.PrimaryContent)).Style(modern.Primary).
 				Enabled(!w.busy && updates > 0).OnClick(w.update),
+			w.reinstallAllButton(),
 		).Spacing(8).CrossAlign(layout.CrossCenter),
 		ui.VBox(w.table()).Padding(2).Style(modern.Card).MainWeight(1).CrossAlign(layout.CrossStretch),
 	).Spacing(12).MainWeight(1).CrossAlign(layout.CrossStretch)
@@ -442,6 +444,7 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 			OnDestroy(func() { a.Quit() }).
 			Content(ui.Overlay(w.content(), ui.OverlayItem(w.settingsDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.removeDialog()).Fill(true).Modal(true),
+				ui.OverlayItem(w.reinstallDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.replaceDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.matchDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
@@ -501,7 +504,7 @@ func (w *window) rowEntry(r app.Row) entry {
 		e.extra = append(e.extra, "Not from GitHub, so ghwow cannot update it. Its settings are still kept in step between your clients that have it.")
 		e.action = ui.VBox(w.guessButton(r), w.removeLocalButton(r)).Spacing(8).CrossAlign(layout.CrossStart)
 	} else {
-		e.action = w.removeButton(r)
+		e.action = ui.HBox(w.removeButton(r), w.reinstallButton(r)).Spacing(8)
 	}
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {
