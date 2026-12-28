@@ -81,7 +81,7 @@ func TestManifestAndRecordedPathsStayInsideAddonFolders(t *testing.T) {
 	if err != nil || len(m) != 2 || m["A/A.toc"] == "" || m["A/sub/f.lua"] == "" || len(m["A/A.toc"]) != hashLen {
 		t.Fatalf("%v %v", m, err)
 	}
-	for rel, want := range map[string]bool{"A/x.lua": true, "x.lua": false, "../A/x": false, "A//x": false, "A/../x": false, "A\\x": false, "Blizzard./x": false, "A/x\x1b[2Jy.lua": false, "A/x\ny": false, "": false} {
+	for rel, want := range map[string]bool{"A/x.lua": true, "x.lua": false, "../A/x": false, "A//x": false, "A/../x": false, "A/b\\x": filepath.Separator != '\\', "Blizzard./x": false, "A/x\x1b[2Jy.lua": true, "A/x\ny": true, "A/x\x00y": false, "": false} {
 		if plainRel(rel) != want {
 			t.Errorf("%q: %v", rel, !want)
 		}
@@ -90,4 +90,16 @@ func TestManifestAndRecordedPathsStayInsideAddonFolders(t *testing.T) {
 
 func stateEntryWithoutFiles() state.Entry {
 	return state.Entry{Version: "v1", Folders: []string{"Old"}, Mode: "release"}
+}
+
+func TestAPathThatCannotBeCheckedIsReportedNotPassedOver(t *testing.T) {
+	e := newEnv(t, mainFake())
+	if err := e.sess.put("o/odd", state.Entry{Version: "v1", Folders: []string{"Odd"}, Mode: "release",
+		Files: map[string]string{"Odd/ok.lua": "0000000000000000", "Odd/../../etc/passwd": "0000000000000000"}}); err != nil {
+		t.Fatal(err)
+	}
+	d, known := e.sess.Verify(e.target.AddonsDir, "o/odd")
+	if !known || strings.Join(d.Modified, ",") != "Odd/../../etc/passwd" || strings.Join(d.Missing, ",") != "Odd/ok.lua" {
+		t.Fatalf("%+v %v", d, known)
+	}
 }

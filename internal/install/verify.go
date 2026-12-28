@@ -87,6 +87,8 @@ func (s *Session) Verify(addonsDir, repo string) (d Damage, known bool) {
 	}
 	for rel, want := range e.Files {
 		if !plainRel(rel) {
+			// a recorded path that cannot be looked at safely is not passed over: it is reported
+			d.Modified = append(d.Modified, rel)
 			continue
 		}
 		p := filepath.Join(addonsDir, filepath.FromSlash(rel))
@@ -114,7 +116,11 @@ func plainRel(rel string) bool {
 		return false
 	}
 	for _, p := range parts {
-		if p == "" || p == "." || p == ".." || strings.ContainsAny(p, "\\:") || hasControl(p) {
+		if p == "" || p == "." || p == ".." || strings.ContainsRune(p, 0) {
+			return false
+		}
+		// where a backslash or a colon is part of a path (Windows), it could lead out of the folder
+		if filepath.Separator == '\\' && strings.ContainsAny(p, "\\:") {
 			return false
 		}
 	}
@@ -144,14 +150,4 @@ func (s *Session) VerifyAddons(addonsDir string, addons []config.Addon) []Verifi
 		out = append(out, Verified{Repo: a.Repo, Modified: d.Modified, Missing: d.Missing, Unknown: !known})
 	}
 	return out
-}
-
-// hasControl says whether a name holds a control character.
-func hasControl(s string) bool {
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
-			return true
-		}
-	}
-	return false
 }
