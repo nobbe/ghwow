@@ -15,13 +15,48 @@ import (
 	wui "github.com/golang-gui/goui/widgets/ui"
 
 	"ghwow/internal/app"
+	"ghwow/internal/search"
 )
 
-type foundModel struct{ *gui.SliceListModel[app.Found] }
+// foundModel is the list of results. It is also asked for more when the table is scrolled to its
+// end (gui.ListItemsRequester): ready and fetch are the window's answers.
+type foundModel struct {
+	*gui.SliceListModel[app.Found]
+	ready func() bool
+	fetch func()
+}
 
 func (m foundModel) RowID(i int) string { return m.ItemAt(i).Repo }
 
-func newFoundModel() foundModel { return foundModel{gui.NewSliceListModel[app.Found](nil)} }
+// CanRequestItems says whether there is a next page that is not being fetched already.
+func (m foundModel) CanRequestItems() bool { return m.ready != nil && m.ready() }
+
+// RequestItems fetches the next page.
+func (m foundModel) RequestItems() {
+	if m.fetch != nil {
+		m.fetch()
+	}
+}
+
+func newFoundModel() foundModel {
+	return foundModel{SliceListModel: gui.NewSliceListModel[app.Found](nil)}
+}
+
+// moreRepo is the id of the last line of a search, the one that asks for the next page. It cannot
+// be a repository: those are owner/name.
+const moreRepo = "more"
+
+func isMore(f app.Found) bool { return f.Repo == moreRepo }
+
+// foundItems are the results and, when GitHub has more, the line that asks for them.
+func (w *window) foundItems() []app.Found {
+	if !w.more {
+		return w.found
+	}
+	return append(append([]app.Found(nil), w.found...), app.Found{Info: search.Info{Repo: moreRepo}})
+}
+
+func (w *window) showFound() { w.foundM.SetItems(w.foundItems()) }
 
 // task runs f off the UI thread and, on the UI thread, shows its message and calls done (if it
 // returned one). A task that ends after the client was changed shows nothing.
@@ -52,20 +87,49 @@ func (w *window) task(busy string, f func(ctx context.Context, key string) (done
 	}()
 }
 
-// find searches GitHub for the words in the search box.
+// find searches GitHub for the words in the search box: the first page of the most starred.
 func (w *window) find(fresh bool) {
 	if w.query == "" {
 		return
 	}
-	query := w.query
+	w.searchPage(w.query, 0, fresh)
+}
+
+// loadMore asks for the next page of the search that is shown.
+func (w *window) loadMore() {
+	if w.more && !w.busy {
+		w.searchPage(w.searched, w.offset, false)
+	}
+}
+
+// searchPage shows the page of a search that starts after offset results; the first page replaces
+// what was shown, the others are added to it.
+func (w *window) searchPage(query string, offset int, fresh bool) {
 	w.task("Searching GitHub (this can take half a minute)", func(ctx context.Context, key string) (func(), string, bool, error) {
-		found, hidden, err := w.svc.Search(ctx, key, query, fresh)
-		msg := fmt.Sprintf("%d addon(s) for this client", len(found))
-		if hidden > 0 {
-			msg += fmt.Sprintf(" - %d more had nothing for it", hidden)
-		}
-		return func() { w.found = found; w.foundM.SetItems(found) }, msg, false, err
+		res, err := w.svc.Search(ctx, key, query, offset, app.PageSize, fresh)
+		return func() { // on the UI thread: this is where the window's own state is touched
+			if offset == 0 {
+				w.found, w.hidden = nil, 0
+			}
+			w.searched, w.more, w.offset = query, res.More, offset+app.PageSize
+			w.found = append(w.found, res.Found...)
+			w.hidden += res.Hidden
+			w.message = w.foundMessage()
+			w.showFound()
+		}, "", false, err
 	})
+}
+
+// foundMessage says how the search went.
+func (w *window) foundMessage() string {
+	msg := fmt.Sprintf("%d addon(s) for this client", len(w.found))
+	if w.hidden > 0 {
+		msg += fmt.Sprintf(" - %d more had nothing for it", w.hidden)
+	}
+	if w.more {
+		msg += " - scroll down for more"
+	}
+	return msg
 }
 
 // addFound installs a result and puts it on the list.
@@ -113,22 +177,56 @@ func (w *window) markFound(repo string, change func(*app.Found)) {
 			change(&w.found[i])
 		}
 	}
-	w.foundM.SetItems(w.found)
+	w.showFound()
 }
 
 func (w *window) foundTable() ui.View {
 	return wui.TableView[app.Found](w.foundM,
 		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, f app.Found) ui.View {
+			if isMore(f) {
+				return w.moreCell()
+			}
 			return w.nameCell(foundEntry(f))
 		}).Width(nameWidth).Expand(true),
 		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, f app.Found) ui.View {
+			if isMore(f) {
+				return ui.HBox()
+			}
 			return w.starButton(f.Stars, f.Starred, func() { w.toggleStar(f) })
 		}).Width(90),
 		wui.TableColumn("mode", "Install", func(_ widgets.TableRow, f app.Found) ui.View {
+			if isMore(f) {
+				return ui.HBox()
+			}
 			return cell(f.Mode, modern.MutedText)
 		}).Width(80),
-		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View { return w.foundActions(f) }).Width(110),
-	).ID("found").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("find:", id, w.refreshFound) }) })
+		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View {
+			if isMore(f) {
+				return ui.HBox()
+			}
+			return w.foundActions(f)
+		}).Width(110),
+	).ID("found").OnCurrent(w.foundCurrent)
+}
+
+// foundCurrent is a press on a line: the last line asks for more, any other opens or shuts.
+func (w *window) foundCurrent(id string) {
+	w.app.Post(func() {
+		if id == moreRepo {
+			w.loadMore()
+			return
+		}
+		w.openRow("find:", id, w.refreshFound)
+	})
+}
+
+// moreCell is the last line of a search, which says how to get more.
+func (w *window) moreCell() ui.View {
+	text := "More addons - keep scrolling, or press this line"
+	if w.busy {
+		text = "Fetching more ..."
+	}
+	return ui.HBox(ui.Label(text).Style(modern.MutedText)).Padding(12)
 }
 
 // foundEntry is what a search result's line says.
@@ -196,4 +294,4 @@ func (w *window) modeBar() ui.View {
 	return ui.HBox(btn("My addons", false), btn("Find addons", true)).Spacing(8)
 }
 
-func (w *window) refreshFound() { w.foundM.SetItems(w.found) }
+func (w *window) refreshFound() { w.showFound() }

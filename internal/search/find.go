@@ -8,7 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,7 +39,8 @@ type Stars interface {
 // Query is what to look for.
 type Query struct {
 	Terms     string // words; `owner:NAME` lists every repository of that user or organisation
-	Limit     int    // how many repositories to look at
+	Limit     int    // how many repositories to look at, a page
+	Offset    int    // how many of the best ones to skip: the pages before
 	Broad     bool   // also search the descriptions and READMEs
 	Flavor    string // the client's flavor, e.g. forever
 	Interface int    // the client's Interface number
@@ -63,6 +66,8 @@ const (
 	searchTTL  = 10 * time.Minute
 	inspectTTL = 24 * time.Hour
 	lookups    = 8 // at a time
+
+	maxCodeRepos = 60 // repositories the code search found that are looked up, at most
 )
 
 var (
@@ -97,19 +102,44 @@ func looksLikeWow(r github.Repo) bool {
 	return wowHint.MatchString(r.Name + " " + r.Description + " " + strings.Join(r.Topics, " "))
 }
 
-// Find searches. The result is cached for a few minutes.
+// Find searches and returns the page the query asks for. See FindPage.
 func (s *Searcher) Find(ctx context.Context, q Query) ([]Hit, error) {
-	key := fmt.Sprintf("%q|%d|%t|%s|%d", q.Terms, q.Limit, q.Broad, q.Flavor, q.Interface)
-	var hits []Hit
-	if !q.Fresh && s.Cache.Get("search", key, searchTTL, &hits) {
+	p, err := s.FindPage(ctx, q)
+	return p.Hits, err
+}
+
+// HitPage is a page of search hits; More says that there are more after it.
+type HitPage struct {
+	Hits []Hit
+	More bool
+}
+
+// FindPage searches and returns the Limit repositories after the first Offset ones, the most
+// starred first. Everything the search found is cached for a few minutes, so that asking for the
+// next page costs nothing at GitHub.
+func (s *Searcher) FindPage(ctx context.Context, q Query) (HitPage, error) {
+	key := fmt.Sprintf("%q|%t|%s|%d", q.Terms, q.Broad, q.Flavor, q.Interface)
+	var all []Hit
+	if !q.Fresh && s.Cache.Get("search", key, searchTTL, &all) {
 		s.say("using the saved search (ask for a refresh to search again)")
-		return hits, nil
+	} else {
+		var err error
+		if all, err = s.findUncached(ctx, q); err != nil {
+			return HitPage{}, err
+		}
+		_ = s.Cache.Put("search", key, all)
 	}
-	hits, err := s.findUncached(ctx, q)
-	if err == nil {
-		_ = s.Cache.Put("search", key, hits)
+	return pageOf(all, q.Offset, q.Limit), nil
+}
+
+// pageOf takes limit hits after the first offset ones.
+func pageOf(all []Hit, offset, limit int) HitPage {
+	offset = min(max(offset, 0), len(all))
+	end := len(all)
+	if limit > 0 {
+		end = min(end, offset+limit)
 	}
-	return hits, err
+	return HitPage{Hits: all[offset:end], More: end < len(all)}
 }
 
 // queries are the repository searches to make, the ones that matter most first.
@@ -169,7 +199,10 @@ func (s *Searcher) findUncached(ctx context.Context, q Query) ([]Hit, error) {
 		return nil, err
 	}
 	lists = append(lists, more...)
-	return interleave(lists, q.Limit), nil
+	hits := interleave(lists, math.MaxInt)
+	// The best known come first: the order of the search only decides between equals.
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Repo.Stars > hits[j].Repo.Stars })
+	return hits, nil
 }
 
 // repoSearches asks GitHub the queries one by one and keeps the repositories not seen before. A query
@@ -227,8 +260,8 @@ func (s *Searcher) codeSearch(ctx context.Context, terms string, q Query, seen m
 			names = append(names, h.Repo)
 		}
 	}
-	if len(names) > q.Limit {
-		names = names[:q.Limit]
+	if len(names) > maxCodeRepos {
+		names = names[:maxCodeRepos]
 	}
 	s.say(fmt.Sprintf("looking up %d repositories ...", len(names)))
 	repos := make([]*github.Repo, len(names))

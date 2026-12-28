@@ -340,6 +340,12 @@ func (s *stars) Unstar(_ context.Context, r string) error {
 	return s.err
 }
 
+// find is a first-page search, the way the old window asked.
+func (e *env) find(key, terms string, fresh bool) ([]Found, int, error) {
+	r, err := e.s.Search(context.Background(), key, terms, 0, PageSize, fresh)
+	return r.Found, r.Hidden, err
+}
+
 func (e *env) finding() *stars {
 	st := &stars{set: map[string]bool{"o/new": true}}
 	e.s.Finder, e.s.Starring = &finder{}, st
@@ -350,7 +356,7 @@ func (e *env) finding() *stars {
 func TestSearchShowsWhatFitsMarksStarsAndInstalled(t *testing.T) {
 	e := newEnv(t)
 	e.finding()
-	found, hidden, err := e.s.Search(context.Background(), "p/forever", "fine", false)
+	found, hidden, err := e.find("p/forever", "fine", false)
 	if err != nil || len(found) != 2 || hidden != 1 {
 		t.Fatalf("%+v %d %v", found, hidden, err)
 	}
@@ -361,32 +367,32 @@ func TestSearchShowsWhatFitsMarksStarsAndInstalled(t *testing.T) {
 		t.Fatalf("already on the list: %+v", found[1])
 	}
 	e.s.Starring = nil
-	if found, _, _ := e.s.Search(context.Background(), "p/forever", "fine", true); found[0].Starred {
+	if found, _, _ := e.find("p/forever", "fine", true); found[0].Starred {
 		t.Fatal("no marks without starring")
 	}
 	e.s.Starring = &stars{set: map[string]bool{}, err: errors.New("no login")}
-	if found, _, err := e.s.Search(context.Background(), "p/forever", "fine", true); err != nil || found[0].Starred {
+	if found, _, err := e.find("p/forever", "fine", true); err != nil || found[0].Starred {
 		t.Fatalf("a failing star list is no failing search: %v", err)
 	}
 }
 
 func TestSearchErrors(t *testing.T) {
 	e := newEnv(t)
-	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", false); err == nil {
+	if _, _, err := e.find("p/forever", "x", false); err == nil {
 		t.Fatal("no finder")
 	}
 	e.finding()
 	for _, key := range []string{"p/nope", "p/broken"} {
-		if _, _, err := e.s.Search(context.Background(), key, "x", false); err == nil {
+		if _, _, err := e.find(key, "x", false); err == nil {
 			t.Fatalf("%s", key)
 		}
 	}
 	e.s.Finder = &finder{failSearch: errors.New("rate limit")}
-	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", true); err == nil {
+	if _, _, err := e.find("p/forever", "x", true); err == nil {
 		t.Fatal("a failed search says so")
 	}
 	e.s.Paths.Config += ".missing"
-	if _, _, err := e.s.Search(context.Background(), "p/forever", "x", true); err == nil {
+	if _, _, err := e.find("p/forever", "x", true); err == nil {
 		t.Fatal("no config")
 	}
 }
@@ -396,7 +402,7 @@ func TestAddFoundInstallsAndPutsItOnTheList(t *testing.T) {
 	e.finding()
 	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
 	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
-	found, _, _ := e.s.Search(context.Background(), "p/forever", "x", false)
+	found, _, _ := e.find("p/forever", "x", false)
 	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info); err != nil {
 		t.Fatal(err)
 	}
@@ -585,5 +591,19 @@ func TestGroupPutsSubAddonsUnderTheirParent(t *testing.T) {
 	cycle := []Row{{Repo: "a", Needs: []string{"b"}}, {Repo: "b", Needs: []string{"a"}}}
 	if got := names(Group(cycle)); got != "a b" {
 		t.Fatalf("a cycle still shows everything once: %s", got)
+	}
+}
+
+func TestSearchPagesKnowWhetherThereIsMore(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	ctx := context.Background()
+	first, err := e.s.Search(ctx, "p/forever", "fine", 0, 2, false)
+	if err != nil || !first.More || len(first.Found) != 2 || first.Found[0].Repo != "o/new" {
+		t.Fatalf("%+v %v", first, err)
+	}
+	next, err := e.s.Search(ctx, "p/forever", "fine", 2, 2, false)
+	if err != nil || next.More || len(next.Found) != 0 || next.Hidden != 1 {
+		t.Fatalf("the last page has only what did not fit: %+v %v", next, err)
 	}
 }

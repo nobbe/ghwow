@@ -38,32 +38,44 @@ func (m rowModel) RowID(i int) string { return m.ItemAt(i).Repo }
 
 // window is the state of the one window. It is only touched on the UI thread.
 type window struct {
-	app     ui.App
-	svc     *app.Service
-	clients []app.Client
-	current string
-	rows    []app.Row
-	filter  string
-	message string
-	good    bool // the message is good news
-	busy    bool
-	started bool
-	rowsM   rowModel
-	finding bool // the search is shown instead of the client's addons
-	query   string
-	found   []app.Found
-	foundM  foundModel
-	choices *gui.SliceListModel[wui.DropDownItem]
-	opened  map[string]bool // lines that are open: the whole text is shown
-	pics    map[string]image.Image
-	stars   map[string]app.RepoStars // of the installed addons, when they are known
-	asking  bool                     // the stars are being looked up
+	app      ui.App
+	svc      *app.Service
+	clients  []app.Client
+	current  string
+	rows     []app.Row
+	filter   string
+	message  string
+	good     bool // the message is good news
+	busy     bool
+	started  bool
+	rowsM    rowModel
+	finding  bool // the search is shown instead of the client's addons
+	query    string
+	found    []app.Found
+	searched string // the words of the search that is shown
+	more     bool   // GitHub has more of it
+	offset   int    // where the next page starts
+	hidden   int    // results so far that had nothing for the client
+
+	settings     app.Settings // what the settings dialog shows
+	settingsOpen bool
+	settingsErr  string
+	checkOnOpen  bool // look for updates when a client is opened
+	foundM       foundModel
+	choices      *gui.SliceListModel[wui.DropDownItem]
+	opened       map[string]bool // lines that are open: the whole text is shown
+	pics         map[string]image.Image
+	stars        map[string]app.RepoStars // of the installed addons, when they are known
+	asking       bool                     // the stars are being looked up
 }
 
 func newWindow(svc *app.Service) *window {
-	return &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
+	w := &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
+	w.foundM.ready = func() bool { return w.more && !w.busy && w.current != "" }
+	w.foundM.fetch = w.loadMore
+	return w
 }
 
 // start reads the config and opens the client that was open last time.
@@ -78,6 +90,8 @@ func (w *window) start() {
 		return
 	}
 	w.clients = clients
+	st, err := w.svc.Settings()
+	w.checkOnOpen = err != nil || st.CheckOnOpen
 	items := make([]wui.DropDownItem, len(clients))
 	for i, c := range clients {
 		items[i] = wui.DropDownItem{Text: c.Key, Disabled: c.Err != ""}
@@ -99,6 +113,10 @@ func (w *window) open(key string) {
 	rows, err := w.svc.Rows(key)
 	if err != nil {
 		w.set(nil, err.Error(), false)
+		return
+	}
+	if !w.checkOnOpen {
+		w.set(rows, "Not checked for updates - press Check", false)
 		return
 	}
 	w.set(rows, "", false)
@@ -274,6 +292,7 @@ func (w *window) content() ui.View {
 		ui.HBox(
 			ui.VBox(ui.Label("Addons"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(2).MainWeight(1),
 			wui.DropDown(w.choices).Selected(w.selected()).Placeholder("Client").MinWidth(220).OnSelected(w.choose),
+			w.cogButton(),
 		).Spacing(12).CrossAlign(layout.CrossCenter),
 		w.modeBar(),
 		w.body(n),
@@ -345,7 +364,8 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 		}()
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(760, 420).Center(true).
-			OnDestroy(func() { a.Quit() }).Content(w.content())
+			OnDestroy(func() { a.Quit() }).
+			Content(ui.Overlay(w.content(), ui.OverlayItem(w.settingsDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
 }

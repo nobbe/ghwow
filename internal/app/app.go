@@ -285,17 +285,33 @@ func (s *Service) Update(ctx context.Context, key string, repos []string, force 
 // choiceFile remembers which client the window had open.
 func (s *Service) choiceFile() string { return filepath.Join(filepath.Dir(s.Paths.State), "ui.json") }
 
-type choice struct {
-	Client string `json:"client"`
+// prefs is what ui.json holds: the window's own choices.
+type prefs struct {
+	Client      string `json:"client,omitempty"`
+	NoOpenCheck bool   `json:"no_open_check,omitempty"` // do not look for updates when the window opens
+}
+
+// loadPrefs reads ui.json; a damaged or missing file is the same as none.
+func (s *Service) loadPrefs() prefs {
+	var p prefs
+	if b, err := os.ReadFile(s.choiceFile()); err == nil {
+		_ = json.Unmarshal(b, &p)
+	}
+	return p
+}
+
+func (s *Service) savePrefs(p prefs) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(s.choiceFile(), append(b, '\n'), 0o644)
 }
 
 // Choose gives the client to open: the one chosen last time if it is still there and can be used,
 // otherwise the first usable one. "" means there is none.
 func (s *Service) Choose(clients []Client) string {
-	var saved choice
-	if b, err := os.ReadFile(s.choiceFile()); err == nil {
-		_ = json.Unmarshal(b, &saved) // a damaged file is the same as none
-	}
+	saved := s.loadPrefs()
 	first := ""
 	for _, c := range clients {
 		if c.Err != "" {
@@ -313,9 +329,7 @@ func (s *Service) Choose(clients []Client) string {
 
 // Remember saves the chosen client for next time.
 func (s *Service) Remember(key string) error {
-	b, err := json.Marshal(choice{key})
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(s.choiceFile(), append(b, '\n'), 0o644)
+	p := s.loadPrefs()
+	p.Client = key
+	return s.savePrefs(p)
 }

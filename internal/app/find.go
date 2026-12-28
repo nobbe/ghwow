@@ -43,46 +43,58 @@ func (s *Service) clientRef(root *config.Root, key string) (config.ClientRef, er
 	return config.ClientRef{}, fmt.Errorf("no client %q in the config", key)
 }
 
-// Search looks for addons on GitHub for a client. Only what has something for the client is
-// returned; hidden says how many results had not.
-func (s *Service) Search(ctx context.Context, key, terms string, fresh bool) (found []Found, hidden int, err error) {
+// PageSize is how many repositories one page of a search looks into.
+const PageSize = 30
+
+// Results is a page of a search. Hidden is how many of its repositories had nothing for the client;
+// More says that asking for the next page (the offset after this one) can give more.
+type Results struct {
+	Found  []Found
+	Hidden int
+	More   bool
+}
+
+// Search looks for addons on GitHub for a client, the most starred first: the limit repositories
+// after the first offset ones. Only what has something for the client is returned.
+func (s *Service) Search(ctx context.Context, key, terms string, offset, limit int, fresh bool) (Results, error) {
 	if s.Finder == nil {
-		return nil, 0, errNoFinder
+		return Results{}, errNoFinder
 	}
 	root, err := config.Load(s.Paths.Config)
 	if err != nil {
-		return nil, 0, err
+		return Results{}, err
 	}
 	ref, err := s.clientRef(root, key)
 	if err != nil {
-		return nil, 0, err
+		return Results{}, err
 	}
 	v := client.Resolve(ref)
 	if v.Err != nil {
-		return nil, 0, v.Err
+		return Results{}, v.Err
 	}
 	sr := &search.Searcher{Src: s.Finder}
 	if s.Paths.Cache != "" {
 		sr.Cache = &cache.Store{Dir: s.Paths.Cache}
 	}
-	infos, err := sr.Run(ctx, search.Query{Terms: terms, Limit: 30, Flavor: v.Flavor, Interface: v.Interface, Fresh: fresh}, nil)
+	page, err := sr.RunPage(ctx, search.Query{Terms: terms, Limit: limit, Offset: offset, Flavor: v.Flavor, Interface: v.Interface, Fresh: fresh}, nil)
 	if err != nil {
-		return nil, 0, err
+		return Results{}, err
 	}
-	search.SortByStars(infos)
+	search.SortByStars(page.Infos)
 	starred := s.starredSet(ctx)
-	for _, i := range infos {
+	res := Results{More: page.More}
+	for _, i := range page.Infos {
 		if !i.Compat {
-			hidden++
+			res.Hidden++
 			continue
 		}
 		f := Found{Info: i, Starred: starred[strings.ToLower(i.Repo)]}
 		for _, a := range ref.Prefix.Addons {
 			f.Installed = f.Installed || strings.EqualFold(a.Repo, i.Repo)
 		}
-		found = append(found, f)
+		res.Found = append(res.Found, f)
 	}
-	return found, hidden, nil
+	return res, nil
 }
 
 // starredSet is what the user has starred; nothing if that cannot be read.

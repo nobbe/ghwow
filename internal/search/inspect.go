@@ -41,10 +41,23 @@ const (
 // Run searches and looks into every hit, a few at a time. progress, if set, is told how many are
 // done. The result is in the order of the search.
 func (s *Searcher) Run(ctx context.Context, q Query, progress func(done, total int)) ([]Info, error) {
-	hits, err := s.Find(ctx, q)
+	r, err := s.RunPage(ctx, q, progress)
+	return r.Infos, err
+}
+
+// Result is a page of inspected repositories; More says that there are more after it.
+type Result struct {
+	Infos []Info
+	More  bool
+}
+
+// RunPage is Run with the knowledge of whether there is a next page to ask for.
+func (s *Searcher) RunPage(ctx context.Context, q Query, progress func(done, total int)) (Result, error) {
+	page, err := s.FindPage(ctx, q)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
+	hits := page.Hits
 	infos := make([]Info, len(hits))
 	var mu sync.Mutex
 	done := 0
@@ -66,7 +79,7 @@ func (s *Searcher) Run(ctx context.Context, q Query, progress func(done, total i
 		}()
 	}
 	wg.Wait()
-	return infos, ctx.Err()
+	return Result{Infos: infos, More: page.More}, ctx.Err()
 }
 
 // SortByStars puts the most starred first; repositories with as many keep the order of the search.

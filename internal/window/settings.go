@@ -1,0 +1,89 @@
+//go:build gui
+
+package window
+
+import (
+	"github.com/golang-gui/goui/gui"
+	"github.com/golang-gui/goui/layout"
+	"github.com/golang-gui/goui/theme/modern"
+	"github.com/golang-gui/goui/ui"
+	wui "github.com/golang-gui/goui/widgets/ui"
+)
+
+// cogPath is a cog with eight teeth, drawn on the same 24 by 24 grid as the stars.
+const cogPath = "M19.18 10.22 L22.09 10.48 L22.09 13.52 L19.18 13.78 L18.34 15.82 L20.20 18.06 L18.06 20.20 L15.82 18.34 L13.78 19.18 L13.52 22.09 L10.48 22.09 L10.22 19.18 L8.18 18.34 L5.94 20.20 L3.80 18.06 L5.66 15.82 L4.82 13.78 L1.91 13.52 L1.91 10.48 L4.82 10.22 L5.66 8.18 L3.80 5.94 L5.94 3.80 L8.18 5.66 L10.22 4.82 L10.48 1.91 L13.52 1.91 L13.78 4.82 L15.82 5.66 L18.06 3.80 L20.20 5.94 L18.34 8.18 Z"
+
+var cog = drawn(`<path d="` + cogPath + `" fill="none" stroke="#9AA0AC" stroke-width="1.6" stroke-linejoin="round"/>` +
+	`<circle cx="12" cy="12" r="3.2" fill="none" stroke="#9AA0AC" stroke-width="1.6"/>`)
+
+// cogButton opens the settings.
+func (w *window) cogButton() ui.View {
+	return ui.Button().Content(ui.Icon(cog).Size(20)).Style(modern.Flat).OnClick(w.openSettings)
+}
+
+// openSettings reads the settings and shows them.
+func (w *window) openSettings() {
+	st, err := w.svc.Settings()
+	w.settings, w.settingsErr = st, ""
+	if err != nil {
+		w.settingsErr = err.Error()
+	}
+	w.settingsOpen = true
+	w.app.RequestUpdate()
+}
+
+func (w *window) closeSettings() {
+	w.settingsOpen = false
+	w.app.RequestUpdate()
+}
+
+// change saves a setting off the UI thread, and on the UI thread either takes it into the dialog or
+// says why it could not be saved.
+func (w *window) change(save func() error, apply func()) {
+	go func() {
+		err := save()
+		w.app.Post(func() {
+			if err != nil {
+				w.settingsErr = err.Error()
+			} else {
+				w.settingsErr = ""
+				apply()
+			}
+			w.app.RequestUpdate()
+		})
+	}()
+}
+
+// hint is the quiet line under a setting.
+func hint(text string) ui.View {
+	return ui.Label(text).Style(modern.MutedText).WrapMode(gui.WrapWordChar)
+}
+
+// settingsDialog is the dialog the cog opens (closed, it shows nothing).
+func (w *window) settingsDialog() ui.View {
+	st := w.settings
+	body := []ui.View{
+		ui.Label("Settings"),
+		wui.Switch("Look for updates when the window opens").Checked(st.CheckOnOpen).OnChange(func(on bool) {
+			w.change(func() error { return w.svc.SetCheckOnOpen(on) }, func() { w.settings.CheckOnOpen = on })
+		}),
+		hint("Off: the window shows what is installed at once and checks when you press Check."),
+	}
+	if st.Sync == "" {
+		body = append(body, hint("Syncing is not set up. Run `ghwow sync setup --repo owner/name` to keep your addons and their settings the same on every computer."))
+	} else {
+		body = append(body,
+			wui.Switch("Sync the addons' own settings").Checked(st.SyncSettings).OnChange(func(on bool) {
+				w.change(func() error { return w.svc.SetSyncSettings(on) }, func() { w.settings.SyncSettings = on })
+			}),
+			hint("The saved settings of your addons (SavedVariables) go to "+st.Sync+" with the addon list. Off: only the list is synced."),
+		)
+	}
+	body = append(body, hint("Config: "+st.Config), hint("State: "+st.State))
+	if w.settingsErr != "" {
+		body = append(body, ui.Label(w.settingsErr).Style(modern.Warning).WrapMode(gui.WrapWordChar))
+	}
+	body = append(body, ui.HBox(ui.Button("Close").OnClick(w.closeSettings)).MainAlign(layout.MainEnd))
+	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).
+		CloseOnOutside(true).OnCloseRequest(w.closeSettings).Opened(w.settingsOpen)
+}

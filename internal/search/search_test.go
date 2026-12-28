@@ -126,7 +126,7 @@ func TestFindTakesTurnsAndDropsWhatIsNotWoW(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names(hits) != "o/OneKeyFishing,o/Fishy,o/Third,o/Fourth" {
+	if names(hits) != "o/Fishy,o/OneKeyFishing,o/Third,o/Fourth" {
 		t.Fatalf("%s", names(hits))
 	}
 	// owner: lists a user's repositories, whatever they are called
@@ -377,5 +377,37 @@ func TestDescribeReadsTheTocAndTheIcon(t *testing.T) {
 	infos, _ = s.Run(context.Background(), Query{Terms: "a", Limit: 5, Interface: 16001, Fresh: true}, nil)
 	if infos[0].Title == "" || infos[0].Icon != nil || infos[1].Compat {
 		t.Fatalf("%+v %+v", infos[0], infos[1])
+	}
+}
+
+func TestPagesComeMostStarredFirstAndCostNoNewSearch(t *testing.T) {
+	f := &fake{repos: map[string][]github.Repo{
+		"fish in:name":           {repo("o/Low", 1, "wow addon"), repo("o/Top", 90, "wow addon")},
+		"fish topic:wow-forever": {repo("o/Mid", 20, "", "Lua"), repo("o/Low", 1)},
+	}}
+	cache := &cache.Store{Dir: t.TempDir()}
+	s := &Searcher{Src: f, Cache: cache}
+	ctx := context.Background()
+	q := Query{Terms: "fish", Limit: 2, Flavor: "forever"}
+	p, err := s.FindPage(ctx, q)
+	if err != nil || names(p.Hits) != "o/Top,o/Mid" || !p.More {
+		t.Fatalf("first page %s more=%v err=%v", names(p.Hits), p.More, err)
+	}
+	asked := len(f.queries)
+	q.Offset = 2
+	p, err = s.FindPage(ctx, q)
+	if err != nil || names(p.Hits) != "o/Low" || p.More {
+		t.Fatalf("second page %s more=%v err=%v", names(p.Hits), p.More, err)
+	}
+	if len(f.queries) != asked {
+		t.Fatalf("the next page asked GitHub again: %d -> %d", asked, len(f.queries))
+	}
+	q.Offset = 50
+	if p, _ = s.FindPage(ctx, q); len(p.Hits) != 0 || p.More {
+		t.Fatalf("past the end: %v", p)
+	}
+	q.Offset, q.Limit = -3, 0
+	if p, _ = s.FindPage(ctx, q); len(p.Hits) != 3 {
+		t.Fatalf("no limit means everything: %v", p)
 	}
 }
