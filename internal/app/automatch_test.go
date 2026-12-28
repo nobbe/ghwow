@@ -142,3 +142,27 @@ func TestAutoMatchSummaryTellsWhatHappened(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoMatchTrustsTheListOfAnotherClient(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
+	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
+	e.s.Finder = searchable{&finder{stars: map[string]int{"o/new": 40}}}
+	e.s.Whence = func(context.Context) string { return "gh" }
+	// another prefix of the (synced) config has o/new on its list; nothing in the .toc says anything
+	root, _ := config.Load(e.s.Paths.Config)
+	root.Prefixes = append(root.Prefixes, &config.Prefix{Name: "other", Clients: []*config.Client{{Name: "retail", AddonsDir: filepath.Join(e.dir, "g")}}, Addons: []config.Addon{{Repo: "o/new", Mode: "release"}}})
+	if err := config.Save(e.s.Paths.Config, root); err != nil {
+		t.Fatal(err)
+	}
+	e.localAddon("New", "## Title: New\n")
+	got, err := e.s.AutoMatch(context.Background(), "p/forever")
+	if err != nil || len(got.Added) != 1 || got.Added[0] != "o/new" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// it is on this client's list now, so it is not offered again from the other one
+	if p := e.s.pointers("p/forever", Row{}); len(p) != 0 {
+		t.Errorf("%v", p)
+	}
+}

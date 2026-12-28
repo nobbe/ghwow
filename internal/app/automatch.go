@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"ghwow/internal/config"
 )
 
 const (
@@ -22,7 +24,7 @@ type AutoMatched struct {
 	Maybe int      // addons for which GitHub has repositories that may be the source: the person decides
 }
 
-// Proven is the repository the addon's own .toc points to (X-Website, X-GitHub and the like), if
+// Proven is the repository the addon's own .toc points to (or that is on the list of another client) (X-Website, X-GitHub and the like), if
 // that repository brings the addon's folder. That is the one thing ghwow adds without asking: the
 // installed addon itself says where it comes from, and the repository has what it says. A name or
 // an author found by a search proves nothing, because anyone can publish a repository under any
@@ -71,8 +73,11 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 // settle adds the addon's source if its .toc proves it, else counts it as one that may be on GitHub.
 // Only an error that makes more asking pointless is returned.
 func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatched) error {
-	if r.Guess != "" {
-		f, err := s.Lookup(ctx, key, r.Guess)
+	// what the .toc points to, and what the person has put on the list of another client: their own
+	// choice says where an addon with this folder comes from, as the .toc does
+	for _, guess := range s.pointers(key, r) {
+		r.Guess = guess
+		f, err := s.Lookup(ctx, key, guess)
 		if err == nil && Proven(f, r) {
 			if err := s.AddFound(ctx, key, f.Info, r.Folders); err != nil {
 				s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
@@ -86,6 +91,7 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 			s.Log.Printf("match %s: %v", r.Repo, err)
 		}
 	}
+	r.Guess = ""
 	res, err := s.Match(ctx, key, r)
 	if err != nil {
 		return err
@@ -94,6 +100,44 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 		out.Maybe++
 	}
 	return nil
+}
+
+// ownList is how many repositories of the other clients' lists are looked into for one addon.
+const ownList = 12
+
+// pointers are the repositories that may be the source of a local addon: the one its .toc points
+// to, then the ones on the lists of the other clients (the list is synced between computers, so an
+// addon that was added on another computer is there) that this client does not have yet.
+func (s *Service) pointers(key string, r Row) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(repo string) {
+		if k := strings.ToLower(repo); repo != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, repo)
+		}
+	}
+	add(r.Guess)
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return out
+	}
+	ref, err := s.clientRef(root, key)
+	if err != nil {
+		return out
+	}
+	own := map[string]bool{}
+	for _, a := range ref.Prefix.Addons {
+		own[strings.ToLower(a.Repo)] = true
+	}
+	for _, p := range root.Prefixes {
+		for _, a := range p.Addons {
+			if len(out) < ownList && !own[strings.ToLower(a.Repo)] {
+				add(a.Repo)
+			}
+		}
+	}
+	return out
 }
 
 func (s *Service) dueForMatch(k string) bool {

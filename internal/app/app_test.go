@@ -307,7 +307,7 @@ func (f *finder) SearchCode(context.Context, string) ([]github.CodeHit, error) {
 func (f *finder) GetRepo(_ context.Context, r string) (github.Repo, error) {
 	f.asked.Add(1)
 	if n, ok := f.stars[r]; ok {
-		return github.Repo{FullName: r, Stars: n}, nil
+		return github.Repo{FullName: r, Stars: n, DefaultBranch: "main"}, nil
 	}
 	return github.Repo{}, errors.New("x")
 }

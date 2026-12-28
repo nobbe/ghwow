@@ -29,7 +29,7 @@ trademark of Blizzard Entertainment.*
   *My addons* marked "no GitHub source known" (ghwow never updates or removes them), and their settings follow
   you to the clients that have them. When the addon's own `.toc` points to a GitHub repository
   (`X-Website` and the like) and that repository has the addon's folder, ghwow adds it by itself when
-  the window opens (you must be logged in to GitHub; it says so on the status line and in
+  the window opens (also when the same repository is on the list of another client of yours, which the sync brings: your own choice says where it comes from; you must be logged in to GitHub; it says so on the status line and in
   `ghwow.log`): the addon itself tells where it comes from. Otherwise ghwow looks on GitHub for
   repositories with a folder of the same name and offers them under *Find it on GitHub ...*; a name
   found that way is never added without you pressing *Add*, because anyone can publish a repository
