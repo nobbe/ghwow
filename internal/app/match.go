@@ -8,6 +8,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
 
 	"ghwow/internal/cache"
 	"ghwow/internal/client"
@@ -208,9 +209,9 @@ func matchScore(f Found, folder, author string) int {
 	switch name := path.Base(f.Repo); {
 	case hasFolder(f.Subdirs, folder):
 		score = 100
-	case len(f.Subdirs) == 0 && strings.EqualFold(name, folder):
+	case len(f.Subdirs) == 0 && sameName(name, folder):
 		score = 100
-	case strings.EqualFold(name, folder):
+	case sameName(name, folder):
 		score = 60
 	default:
 		return 0
@@ -250,4 +251,17 @@ func namesAuthor(author, owner string) bool {
 		}
 	}
 	return false
+}
+
+// sameName says whether two names are the same but for case and for the separators people put in a
+// repository's name ("Magic-Eraser" is the folder "MagicEraser").
+func sameName(a, b string) bool { return squash(a) != "" && squash(a) == squash(b) }
+
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || r == '_' || r == ' ' || r == '.' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, s)
 }

@@ -31,6 +31,9 @@ func AddonDirs(root string, entry config.Addon) ([]Folder, error) {
 	case hasToc(root):
 		name := entry.Name
 		if name == "" {
+			name = PackageAs(root)
+		}
+		if name == "" {
 			name = entry.Repo[strings.LastIndex(entry.Repo, "/")+1:]
 		}
 		found = []Folder{{name, root}}
@@ -141,4 +144,27 @@ func Names(folders []Folder) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// PackageAs is the folder name a repository that is itself an addon says it has when it is
+// packaged: `package-as:` in its .pkgmeta (the repo "Magic-Eraser" is the addon folder
+// "MagicEraser", and WoW wants the folder to be named like the .toc files). "" if it says none, or a
+// name that cannot be a folder here.
+func PackageAs(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, ".pkgmeta"))
+	if err != nil || len(data) > 1<<20 {
+		return ""
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+		v, ok := strings.CutPrefix(line, "package-as:")
+		if !ok {
+			continue
+		}
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		if safeFolder.MatchString(v) && v != "." && v != ".." {
+			return v
+		}
+		return ""
+	}
+	return ""
 }

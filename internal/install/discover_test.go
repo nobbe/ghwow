@@ -216,3 +216,29 @@ func TestTocRequiresLeavesOutWhatIsOptional(t *testing.T) {
 		t.Fatal("nothing needed")
 	}
 }
+
+func TestARootAddonIsCalledWhatItsPkgmetaSays(t *testing.T) {
+	entry := config.Addon{Repo: "o/Magic-Eraser", Mode: "main"}
+	for text, want := range map[string]string{
+		"package-as: MagicEraser\nenable-nolib-creation: no\n": "MagicEraser",
+		"externals:\n  x: y\npackage-as: \"Quoted Name\"\r\n":  "Quoted Name",
+		"package-as: ../escape\n":                              "Magic-Eraser", // not a folder name: the repo's
+		"package-as: ..\n":                                     "Magic-Eraser",
+		"enable-nolib-creation: no\n":                          "Magic-Eraser",
+	} {
+		root := t.TempDir()
+		tree(t, root, map[string]string{"MagicEraser_Vanilla.toc": "x", ".pkgmeta": text})
+		f, err := AddonDirs(root, entry)
+		if err != nil || f[0].Name != want {
+			t.Errorf("%q: %v %v", text, f, err)
+		}
+	}
+	root := t.TempDir()
+	tree(t, root, map[string]string{"A.toc": "x", ".pkgmeta": "package-as: Other\n"})
+	if f, _ := AddonDirs(root, config.Addon{Repo: "o/r", Name: "Mine"}); f[0].Name != "Mine" {
+		t.Errorf("the entry's name wins: %v", f)
+	}
+	if PackageAs(t.TempDir()) != "" {
+		t.Error("no .pkgmeta, no name")
+	}
+}
