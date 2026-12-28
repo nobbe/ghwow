@@ -100,11 +100,11 @@ func (w *window) start() {
 		return
 	}
 	w.started = true
+	w.askVersion() // also on the welcome page: that is where a computer that finds no game stays
 	if w.svc.NeedsSetup() {
 		w.beginSetup()
 		return
 	}
-	w.askVersion()
 	clients, err := w.svc.Clients()
 	if err != nil {
 		w.message = err.Error()

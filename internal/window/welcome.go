@@ -8,6 +8,7 @@ import (
 	"github.com/golang-gui/goui/theme/modern"
 	"github.com/golang-gui/goui/ui"
 	wui "github.com/golang-gui/goui/widgets/ui"
+	"runtime"
 
 	"ghwow/internal/app"
 )
@@ -76,14 +77,14 @@ func (w *window) finishSetup() {
 // welcomeView is the page.
 func (w *window) welcomeView() ui.View {
 	ws := &w.welcome
-	body := []ui.View{
+	body := append(w.versionLine(),
 		ui.HBox(
 			ui.Image(w.logo()).ContentSize(64, 64),
-			ui.VBox(ui.Label("Welcome to ghwow").Style("app-title"),
+			ui.VBox(ui.HBox(ui.Label("Welcome to ghwow").Style("app-title"), ui.Label(w.ownVersion()).Style(modern.MutedText)).Spacing(8).CrossAlign(layout.CrossEnd),
 				ui.Label("Install and update World of Warcraft addons from GitHub.").Style(modern.MutedText)).Spacing(0).MainWeight(1),
 		).Spacing(12).CrossAlign(layout.CrossCenter),
 		ui.Label("Where is your game?"),
-	}
+	)
 	switch {
 	case ws.scanning:
 		body = append(body, hint("Looking for installed clients ..."))
@@ -101,7 +102,7 @@ func (w *window) welcomeView() ui.View {
 	}
 	body = append(body,
 		ui.Label("Or point to a client yourself:"),
-		ui.TextInput().Text(ws.path).Placeholder("/path/to/World of Warcraft/_retail_  (or its Interface/AddOns folder)").
+		ui.TextInput().Text(ws.path).Placeholder(pathExample()).
 			OnText(func(s string) { ws.path = s; w.app.RequestUpdate() }),
 	)
 	if ws.err != "" {
@@ -112,4 +113,12 @@ func (w *window) welcomeView() ui.View {
 		ui.Button().Content(ui.Label("Set up").Style(modern.PrimaryContent)).Style(modern.Primary).Enabled(ready).OnClick(w.finishSetup),
 	).MainAlign(layout.MainEnd))
 	return ui.ScrollView(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).Padding(16)).Direction(ui.ScrollVertical)
+}
+
+// pathExample is what the field for the folder of a client shows as an example.
+func pathExample() string {
+	if runtime.GOOS == "windows" {
+		return `D:\Games\World of Warcraft\_retail_  (or its Interface\AddOns folder)`
+	}
+	return "/path/to/World of Warcraft/_retail_  (or its Interface/AddOns folder)"
 }

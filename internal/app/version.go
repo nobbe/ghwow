@@ -36,6 +36,7 @@ func (s *Service) NewVersion(ctx context.Context, force bool) (NewVersion, error
 	if age := s.now().Sub(time.Unix(p.LastCheck, 0)); force || p.LastCheck == 0 || age >= checkEvery || age < 0 {
 		info, err := selfupdate.Check(ctx, s.Source, s.Version)
 		if err != nil {
+			s.Log.Printf("%v", err) // the window says nothing about it; the log does
 			return NewVersion{}, err
 		}
 		p = s.loadPrefs() // it may have changed while GitHub was asked
