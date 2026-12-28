@@ -362,7 +362,7 @@ func (w *window) content() ui.View {
 	return ui.VBox(append(w.versionLine(),
 		ui.HBox(
 			ui.Image(w.logo()).ContentSize(64, 64),
-			ui.VBox(ui.Label("ghwow").Style("app-title"), ui.Label(subtitle).Style(modern.MutedText)).Spacing(0).MainWeight(1),
+			ui.VBox(ui.HBox(ui.Label("ghwow").Style("app-title"), ui.Label(w.ownVersion()).Style(modern.MutedText)).Spacing(8).CrossAlign(layout.CrossEnd), ui.Label(subtitle).Style(modern.MutedText)).Spacing(0).MainWeight(1),
 			wui.DropDown(w.choices).Selected(w.selected()).Placeholder("Client").MinWidth(220).OnSelected(w.choose),
 			w.cogButton(),
 		).Spacing(12).CrossAlign(layout.CrossCenter),

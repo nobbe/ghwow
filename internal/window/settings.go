@@ -110,6 +110,7 @@ func (w *window) settingsDialog() ui.View {
 		)
 		body = append(body, w.githubStatus()...)
 	}
+	body = append(body, hint("ghwow "+w.ownVersion()))
 	if w.settingsErr != "" {
 		body = append(body, ui.Label(w.settingsErr).Style(modern.Warning).WrapMode(gui.WrapWordChar))
 	}

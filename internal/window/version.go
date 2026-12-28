@@ -50,6 +50,14 @@ func (w *window) upgrade() {
 	}()
 }
 
+// ownVersion is the version of this ghwow for the window to show: "dev" for a build from source.
+func (w *window) ownVersion() string {
+	if w.svc.Version == "" {
+		return "dev"
+	}
+	return w.svc.Version
+}
+
 // versionLine is what stands above the window's content when a newer ghwow is out: the news with a
 // button to upgrade, or, once that is done, that it is installed. Nothing when there is no news, or
 // when the person put it away.
@@ -66,7 +74,7 @@ func (w *window) versionLine() []ui.View {
 		).Spacing(8).CrossAlign(layout.CrossCenter)}
 	}
 	upgrade := ui.Button().Content(ui.Label("Upgrade").Style(modern.PrimaryContent)).Style(modern.Primary).Enabled(!w.upgrading).OnClick(w.upgrade)
-	text := "ghwow " + nv.Version + " is out"
+	text := "ghwow " + nv.Version + " is out (this is " + w.ownVersion() + ")"
 	switch {
 	case w.upgrading:
 		text += " - upgrading ..."
