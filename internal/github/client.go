@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ghwow/internal/progress"
 )
 
 // APIBase is where the API lives.
@@ -31,6 +33,8 @@ type Client struct {
 	// MaxJSON and MaxDownload cap how much of a response is read.
 	MaxJSON     int64
 	MaxDownload int64
+	// Log, if set, is told about every request: what it was, how it went and how long it took.
+	Log func(format string, args ...any)
 }
 
 // New returns a client that asks tokens for the Authorization header (nil: anonymous).
@@ -83,6 +87,7 @@ func escape(p string) string {
 
 type request struct {
 	method, path, accept string
+	stage                string // set for a download: progress is reported under this name
 	body                 []byte
 	limit                int64
 	timeout              time.Duration
@@ -115,12 +120,43 @@ func (c *Client) newRequest(ctx context.Context, r request) (*http.Request, erro
 	return req, nil
 }
 
+// do makes the request and logs how it went.
 func (c *Client) do(ctx context.Context, r request) ([]byte, error) {
+	start := time.Now()
+	data, status, err := c.exchange(ctx, r)
+	if c.Log != nil {
+		took := time.Since(start).Round(time.Millisecond)
+		if err != nil {
+			c.Log("%s %s -> %s after %s", r.method, r.path, firstLine(err.Error()), took)
+		} else {
+			c.Log("%s %s -> %d, %s in %s", r.method, r.path, status, humanBytes(int64(len(data))), took)
+		}
+	}
+	return data, err
+}
+
+func firstLine(s string) string {
+	first, _, _ := strings.Cut(s, "\n")
+	return first
+}
+
+func humanBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+// exchange is one request; it also says the status of the answer.
+func (c *Client) exchange(ctx context.Context, r request) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	req, err := c.newRequest(ctx, r)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -128,20 +164,40 @@ func (c *Client) do(ctx context.Context, r request) ([]byte, error) {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, fmt.Errorf("GitHub %s: %w", r.path, err)
+		return nil, 0, fmt.Errorf("GitHub %s: %w", r.path, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, apiError(r.path, resp)
+		return nil, resp.StatusCode, apiError(r.path, resp)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, r.limit+1))
+	var body io.Reader = resp.Body
+	if r.stage != "" {
+		body = &reporter{r: resp.Body, ctx: ctx, stage: r.stage, total: max(resp.ContentLength, 0)}
+	}
+	data, err := io.ReadAll(io.LimitReader(body, r.limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("GitHub %s: %w", r.path, err)
+		return nil, resp.StatusCode, fmt.Errorf("GitHub %s: %w", r.path, err)
 	}
 	if int64(len(data)) > r.limit {
-		return nil, fmt.Errorf("GitHub %s: the answer is larger than %d MB", r.path, r.limit>>20)
+		return nil, resp.StatusCode, fmt.Errorf("GitHub %s: the answer is larger than %d MB", r.path, r.limit>>20)
 	}
-	return data, nil
+	return data, resp.StatusCode, nil
+}
+
+// reporter tells the progress function in the context how much has been read.
+type reporter struct {
+	r     io.Reader
+	ctx   context.Context
+	stage string
+	total int64
+	done  int64
+}
+
+func (p *reporter) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	p.done += int64(n)
+	progress.Report(p.ctx, p.stage, p.done, p.total)
+	return n, err
 }
 
 func apiError(path string, resp *http.Response) error {
@@ -198,5 +254,5 @@ func (c *Client) Download(ctx context.Context, path, accept string) ([]byte, err
 	if accept == "" {
 		accept = jsonAccept
 	}
-	return c.do(ctx, request{method: http.MethodGet, path: path, accept: accept, limit: c.MaxDownload, timeout: c.DownloadTimeout})
+	return c.do(ctx, request{method: http.MethodGet, path: path, accept: accept, limit: c.MaxDownload, timeout: c.DownloadTimeout, stage: "Downloading"})
 }

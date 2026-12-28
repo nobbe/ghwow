@@ -67,12 +67,15 @@ func (w *window) task(busy string, f func(ctx context.Context, key string) (done
 	key := w.current
 	w.busy, w.message, w.good = true, busy, false
 	w.app.RequestUpdate()
+	w.prog = progressState{}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
+		ctx, end := w.begin(ctx, busy)
 		done, msg, good, err := f(ctx, key)
+		end(err)
 		w.app.Post(func() {
-			w.busy = false
+			w.busy, w.prog = false, progressState{}
 			if key == w.current {
 				if err != nil {
 					msg, good, done = err.Error(), false, nil

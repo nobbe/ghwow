@@ -70,24 +70,36 @@ func (c *Client) GetRepo(ctx context.Context, repo string) (Repo, error) {
 }
 
 // TreeEntry is one path in a repository's file tree; Type is "blob" for a file.
-type TreeEntry struct{ Path, Type string }
+type TreeEntry struct {
+	Path, Type string
+	Size       int64 // of a file
+}
 
 // Tree lists every path of a branch.
 func (c *Client) Tree(ctx context.Context, repo, branch string) ([]TreeEntry, error) {
+	out, _, err := c.TreeFull(ctx, repo, branch)
+	return out, err
+}
+
+// TreeFull is Tree that also says whether GitHub cut the list short because the repository is too
+// big to list in one answer.
+func (c *Client) TreeFull(ctx context.Context, repo, ref string) (entries []TreeEntry, truncated bool, err error) {
 	var r struct {
 		Tree []struct {
 			Path string `json:"path"`
 			Type string `json:"type"`
+			Size int64  `json:"size"`
 		} `json:"tree"`
+		Truncated bool `json:"truncated"`
 	}
-	if err := c.GetJSON(ctx, "repos/"+escape(repo)+"/git/trees/"+url.PathEscape(branch)+"?recursive=1", &r); err != nil {
-		return nil, err
+	if err := c.GetJSON(ctx, "repos/"+escape(repo)+"/git/trees/"+url.PathEscape(ref)+"?recursive=1", &r); err != nil {
+		return nil, false, err
 	}
 	out := make([]TreeEntry, len(r.Tree))
 	for i, t := range r.Tree {
-		out[i] = TreeEntry{Path: t.Path, Type: t.Type}
+		out[i] = TreeEntry{Path: t.Path, Type: t.Type, Size: t.Size}
 	}
-	return out, nil
+	return out, r.Truncated, nil
 }
 
 // maxRawFile is the most RawFile reads: it is used on files of repositories nobody has vetted (the

@@ -8,6 +8,7 @@ import (
 
 	"ghwow/internal/config"
 	"ghwow/internal/github"
+	"ghwow/internal/progress"
 	"ghwow/internal/state"
 )
 
@@ -132,6 +133,7 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err != nil {
 		return Result{}, err
 	}
+	progress.Report(ctx, "Installing", 0, 0)
 	if err := InstallFolders(t.AddonsDir, found); err != nil {
 		return Result{}, err
 	}
@@ -190,10 +192,15 @@ func leftOut(all, kept []Folder) []string {
 // for addons in.
 func (i *Installer) unpack(ctx context.Context, entry config.Addon, t Target, st Status, tmp string) (string, error) {
 	if entry.Mode == "main" {
+		// A repository with many addons is fetched in part when only some folders are wanted.
+		if root, ok, err := i.fetchFolders(ctx, entry, st.Latest, tmp); err != nil || ok {
+			return root, err
+		}
 		data, err := i.Source.Tarball(ctx, entry.Repo, st.Latest)
 		if err != nil {
 			return "", err
 		}
+		progress.Report(ctx, "Unpacking", 0, 0)
 		return ExtractTar(data, tmp, i.Limits)
 	}
 	asset, err := PickAsset(*st.Release, entry.Asset, t.Flavor)
@@ -211,6 +218,7 @@ func (i *Installer) unpack(ctx context.Context, entry config.Addon, t Target, st
 	if err != nil {
 		return "", err
 	}
+	progress.Report(ctx, "Unpacking", 0, 0)
 	return ExtractZip(data, tmp, i.Limits)
 }
 

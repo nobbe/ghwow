@@ -57,8 +57,9 @@ type window struct {
 	offset   int    // where the next page starts
 	hidden   int    // results so far that had nothing for the client
 
-	removing     *app.Row     // the addon the remove dialog asks about
-	settings     app.Settings // what the settings dialog shows
+	prog         progressState // how far the work in hand has come
+	removing     *app.Row      // the addon the remove dialog asks about
+	settings     app.Settings  // what the settings dialog shows
 	settingsOpen bool
 	settingsErr  string
 	autoUpdate   bool // install the updates a check finds when a client is opened
@@ -174,12 +175,15 @@ func (w *window) work(busy string, f func(ctx context.Context, key string) ([]ap
 	key := w.current
 	w.busy, w.message, w.good = true, busy, false
 	w.app.RequestUpdate()
+	w.prog = progressState{}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
+		ctx, end := w.begin(ctx, busy)
 		rows, msg, good, err := f(ctx, key)
+		end(err)
 		w.app.Post(func() {
-			w.busy = false
+			w.busy, w.prog = false, progressState{}
 			if key == w.current {
 				if err != nil {
 					msg, good = err.Error(), false
@@ -300,6 +304,7 @@ func (w *window) content() ui.View {
 		).Spacing(12).CrossAlign(layout.CrossCenter),
 		w.modeBar(),
 		w.body(n),
+		w.busyBar(),
 		ui.Label(w.message).Style(msgStyle),
 	).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
 }

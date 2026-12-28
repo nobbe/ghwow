@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"ghwow/internal/applog"
 	"ghwow/internal/client"
 	"ghwow/internal/config"
 	"ghwow/internal/install"
@@ -29,6 +30,8 @@ type Service struct {
 	// them out.
 	Finder   search.Source
 	Starring search.Stars
+	// Log, if set, is told what the window does and how long it took.
+	Log *applog.Log
 }
 
 // Client is one WoW client that can be chosen.

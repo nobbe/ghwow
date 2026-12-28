@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"ghwow/internal/progress"
 )
 
 type fixed string
@@ -192,6 +196,54 @@ func TestEscape(t *testing.T) {
 	for in, want := range map[string]string{"main": "main", "feat/x": "feat/x", "a b/c#d": "a%20b/c%23d", "x?y": "x%3Fy"} {
 		if got := escape(in); got != want {
 			t.Errorf("escape(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRequestsAreLoggedAndDownloadsReportTheirProgress(t *testing.T) {
+	body := strings.Repeat("x", 200000)
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		io.WriteString(w, body)
+	}, "")
+	var logged []string
+	c.Log = func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+	var stages []string
+	var last, total int64
+	ctx := progress.With(context.Background(), func(stage string, done, tot int64) {
+		if len(stages) == 0 || stages[len(stages)-1] != stage {
+			stages = append(stages, stage)
+		}
+		last, total = done, tot
+	})
+	if _, err := c.Download(ctx, "big", ""); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(stages) != "[Downloading]" || last != int64(len(body)) || total != int64(len(body)) {
+		t.Fatalf("%v %d of %d", stages, last, total)
+	}
+	if _, err := c.Get(ctx, "small"); err != nil {
+		t.Fatal(err)
+	}
+	if len(stages) != 1 {
+		t.Fatalf("an ordinary request reports no progress: %v", stages)
+	}
+	if _, err := c.Get(ctx, "missing"); err == nil {
+		t.Fatal("404")
+	}
+	text := strings.Join(logged, "\n")
+	for _, want := range []string{"GET big -> 200, 195.3 KB in ", "GET small -> 200, 195.3 KB in ", "GET missing -> GitHub missing: HTTP 404 Not Found after "} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("%q is not in the log:\n%s", want, text)
+		}
+	}
+	for n, want := range map[int64]string{12: "12 B", 2048: "2.0 KB", 5 << 20: "5.0 MB"} {
+		if got := humanBytes(n); got != want {
+			t.Fatalf("%d: %s", n, got)
 		}
 	}
 }

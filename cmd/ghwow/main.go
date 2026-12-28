@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ghwow/internal/app"
+	"ghwow/internal/applog"
 	"ghwow/internal/cli"
 	"ghwow/internal/config"
 	"ghwow/internal/github"
@@ -79,6 +80,8 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	gh := &github.GhToken{}
 	login := &github.Login{Path: filepath.Join(filepath.Dir(paths.State), "auth.json")}
 	src := github.New(github.Chain(github.EnvToken{}, gh, login))
+	lg := applog.Open(filepath.Join(filepath.Dir(paths.State), "ghwow.log")) // what was slow or went wrong
+	src.Log = lg.Printf
 	a := &cli.App{
 		Out: out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
 		Notify: notify, WoWRunning: wowRunning,
@@ -94,7 +97,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		},
 	}
 	// The window keeps watching for Battle.net and the game while it is open.
-	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src}, func(ctx context.Context) { _ = a.Watch(ctx) })
+	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src, Log: lg}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }
 
