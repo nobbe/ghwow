@@ -55,15 +55,16 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 		return out, err
 	}
 	tried := map[string]int64{}
+	taken := map[string]bool{} // folders that a repository added in this round brought along
 	for _, r := range rows {
 		if len(tried) >= matchRows {
 			break
 		}
 		k := key + "|" + r.Repo
-		if !r.Local || r.Repo == "" || !s.dueForMatch(k) {
+		if !r.Local || r.Repo == "" || taken[strings.ToLower(r.Repo)] || !s.dueForMatch(k) {
 			continue
 		}
-		if err := s.settle(ctx, key, r, &out); err != nil {
+		if err := s.settle(ctx, key, r, rows, taken, &out); err != nil {
 			s.Log.Printf("match %s: %v", r.Repo, err) // a limit or a network error: try again next time
 			break
 		}
@@ -74,7 +75,7 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 
 // settle adds the addon's source if its .toc proves it, else counts it as one that may be on GitHub.
 // Only an error that makes more asking pointless is returned.
-func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatched) error {
+func (s *Service) settle(ctx context.Context, key string, r Row, rows []Row, taken map[string]bool, out *AutoMatched) error {
 	// what the .toc points to, and what the person has put on the list of another client: their own
 	// choice says where an addon with this folder comes from, as the .toc does
 	for _, c := range s.pointers(key, r) {
@@ -82,11 +83,17 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 		r.Guess = guess
 		f, err := s.Lookup(ctx, key, guess)
 		if err == nil && Proven(f, r) {
-			if err := s.AddFound(ctx, key, f.Info, r.Folders); err != nil {
+			// the repository brings more folders than this one (the modules of a suite): the ones the
+			// person has by hand are the same addon, so they are replaced together
+			with := withFolders(f, rows)
+			if err := s.AddFound(ctx, key, f.Info, with); err != nil {
 				s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
 				return nil
 			}
 			s.Log.Printf("match %s: added %s (%s)", r.Repo, f.Repo, c.why)
+			for _, d := range with {
+				taken[strings.ToLower(d)] = true
+			}
 			out.Added = append(out.Added, f.Repo)
 			return nil
 		}
@@ -103,6 +110,18 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 		out.Maybe++
 	}
 	return nil
+}
+
+// withFolders are the folders of the local addons that the repository brings: those are replaced by
+// its version, and are the one addon (the modules of DBM-Core, DBM-PvP, ... come from one repository).
+func withFolders(f Found, rows []Row) []string {
+	var out []string
+	for _, r := range rows {
+		if r.Local && hasFolder(f.Subdirs, r.Repo) {
+			out = append(out, r.Folders...)
+		}
+	}
+	return out
 }
 
 // ownList is how many repositories of the other clients' lists are looked into for one addon.

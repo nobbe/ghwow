@@ -170,3 +170,25 @@ func TestAutoMatchTrustsTheListOfAnotherClient(t *testing.T) {
 		t.Errorf("%v", p)
 	}
 }
+
+func TestAutoMatchBringsTheOtherModulesOfTheSameRepositoryAlong(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
+	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
+	e.s.Finder = searchable{&finder{stars: map[string]int{"o/new": 40}}}
+	e.s.Whence = func(context.Context) string { return "gh" }
+	e.localAddon("New", "## Title: New\n## X-Website: https://github.com/o/new\n")
+	e.localAddon("Other", "## Title: another\n") // not brought by the repository
+	rows, _ := e.s.Rows("p/forever")
+	f := brings("o/new", false, "New", "NewSub")
+	if got := withFolders(f, rows); len(got) != 1 || got[0] != "New" {
+		t.Fatalf("only a local folder the repository brings: %v", got)
+	}
+	// both folders are the repository's: the second is not looked into on its own
+	e.localAddon("NewSub", "## Title: sub\n")
+	got, err := e.s.AutoMatch(context.Background(), "p/forever")
+	if err != nil || len(got.Added) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
