@@ -182,14 +182,18 @@ func TestAutoMatchBringsTheOtherModulesOfTheSameRepositoryAlong(t *testing.T) {
 	e.localAddon("Other", "## Title: another\n") // not brought by the repository
 	rows, _ := e.s.Rows("p/forever")
 	f := brings("o/new", false, "New", "NewSub")
-	if got := withFolders(f, rows); len(got) != 1 || got[0] != "New" {
+	if got := withFolders(f, rows, nil); len(got) != 1 || got[0] != "New" {
 		t.Fatalf("only a local folder the repository brings: %v", got)
 	}
 	// a module whose own .toc points to another repository is not replaced along with it
 	two := []Row{{Repo: "New", Local: true, Folders: []string{"New"}, Guess: "o/new"},
 		{Repo: "NewSub", Local: true, Folders: []string{"NewSub"}, Guess: "x/else"},
 		{Repo: "NewMore", Local: true, Folders: []string{"NewMore"}, Guess: "O/New"}}
-	if got := withFolders(brings("o/new", false, "New", "NewSub", "NewMore"), two); len(got) != 2 || got[0] != "New" || got[1] != "NewMore" {
+	if got := withFolders(brings("o/new", false, "New", "NewSub", "NewMore"), two, nil); len(got) != 2 || got[0] != "New" || got[1] != "NewMore" {
+		t.Fatalf("%v", got)
+	}
+	// a folder that an earlier add of this round took is not approved again
+	if got := withFolders(brings("o/new", false, "New", "NewMore"), two, map[string]bool{"newmore": true}); len(got) != 1 || got[0] != "New" {
 		t.Fatalf("%v", got)
 	}
 	// both folders are the repository's: the second is not looked into on its own

@@ -85,7 +85,7 @@ func (s *Service) settle(ctx context.Context, key string, r Row, rows []Row, tak
 		if err == nil && Proven(f, r) {
 			// the repository brings more folders than this one (the modules of a suite): the ones the
 			// person has by hand are the same addon, so they are replaced together
-			with := withFolders(f, rows)
+			with := withFolders(f, rows, taken)
 			if err := s.AddFound(ctx, key, f.Info, with); err != nil {
 				s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
 				return nil
@@ -116,10 +116,12 @@ func (s *Service) settle(ctx context.Context, key string, r Row, rows []Row, tak
 // its version, and are the one addon (the modules of DBM-Core, DBM-PvP, ... come from one repository).
 // A module whose own .toc points to another repository is left out: the overwrite guard of AddFound
 // then stops the whole add, and the person is asked.
-func withFolders(f Found, rows []Row) []string {
+func withFolders(f Found, rows []Row, taken map[string]bool) []string {
 	var out []string
 	for _, r := range rows {
-		if r.Local && hasFolder(f.Subdirs, r.Repo) && (r.Guess == "" || strings.EqualFold(r.Guess, f.Repo)) {
+		// the list was read before this round: a folder that an earlier add in it took is another
+		// repository's now, and is not approved for replacing again
+		if r.Local && !taken[strings.ToLower(r.Repo)] && hasFolder(f.Subdirs, r.Repo) && (r.Guess == "" || strings.EqualFold(r.Guess, f.Repo)) {
 			out = append(out, r.Folders...)
 		}
 	}
