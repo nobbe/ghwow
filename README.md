@@ -89,7 +89,9 @@ ghwow uses, in this order: `GITHUB_TOKEN` or `GH_TOKEN`, the login of the
 [GitHub CLI](https://cli.github.com) (`gh auth login`), and a login that ghwow saved itself.
 The *Log in to GitHub* button in the settings dialog needs no `gh`: it shows a code to type on
 github.com, through ghwow's own GitHub App. That app only reaches the repositories it is installed
-on, so install it on your sync repository alone (the dialog has a button for that page).
+on, so install it on your sync repository alone (the dialog has a button for that page). If the
+repository is not there yet, the dialog can create it (private) and then opens the page to install
+the app on it.
 Without a token it still works for public data, at GitHub's low anonymous rate limit. To star
 addons and to sync through a private repository it needs a login. The `gh` login gives the `repo`
 permission, which reaches all your private repositories; a token you make yourself can be narrower

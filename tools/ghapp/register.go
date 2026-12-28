@@ -29,6 +29,9 @@ type Options struct {
 	Homepage string
 	Org      string // register it for an organization instead of the logged in user
 	Starring bool   // also ask for the permission to star repositories for the user (see the README)
+	// CreateRepos also asks for Administration (write), which is what lets the app create the sync
+	// repository for the user; it is a strong permission, on the repositories the app is installed on.
+	CreateRepos bool
 	// GitHub and API are where the pages and the API are; "" is the real GitHub.
 	GitHub, API string
 	// Addr is where to listen for GitHub's answer; "" is a free port on 127.0.0.1.
@@ -50,12 +53,15 @@ func (o Options) api() string {
 }
 
 // manifest is the app as GitHub's manifest flow wants it described. It asks for the least that the
-// sync needs: read and write of the contents of the repositories the app is installed on, and the
+// sync needs (and, if told to, the permission to create the repository): read and write of the contents of the repositories the app is installed on, and the
 // metadata that every app can read.
 func manifest(o Options, redirect string) ([]byte, error) {
 	perms := map[string]string{"contents": "write", "metadata": "read"}
 	if o.Starring {
 		perms["starring"] = "write"
+	}
+	if o.CreateRepos {
+		perms["administration"] = "write"
 	}
 	return json.Marshal(map[string]any{
 		"name":                o.Name,

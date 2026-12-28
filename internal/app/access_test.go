@@ -177,15 +177,36 @@ func TestLoginGitHub(t *testing.T) {
 	}
 }
 
-func TestAppLoginThatCannotSeeTheRepoIsToldToInstallTheApp(t *testing.T) {
+func TestAppLoginThatCannotSeeTheRepoMayInstallTheAppOrCreateTheRepo(t *testing.T) {
 	f := &fakeAccess{acct: github.Account{Login: "me"}, repoErr: apiErr(http.StatusNotFound)}
 	s := syncService(t, "me/cfg", f)
 	s.Whence = func(context.Context) string { return string(github.FromLogin) }
 	c := s.CheckSync(context.Background())
-	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || c.CanCreate || !strings.Contains(c.Message, "install the app") {
+	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || !c.CanCreate || !strings.Contains(c.Message, "install the app") {
 		t.Fatalf("%+v", c)
 	}
-	if err := s.CreateSyncRepo(context.Background()); err == nil || len(f.created) != 0 {
-		t.Fatalf("an app login created a repository: %v %v", err, f.created)
+	if c = syncService(t, "other/cfg", f).CheckSync(context.Background()); c.CanCreate {
+		t.Fatalf("somebody else's: %+v", c)
+	}
+	if err := s.CreateSyncRepo(context.Background()); err != nil || len(f.created) != 1 {
+		t.Fatalf("%v %v", err, f.created)
+	}
+}
+
+func TestAppThatMayNotCreateReposSaysWhatToDo(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		f := &fakeAccess{acct: github.Account{Login: "me"}, repoErr: apiErr(http.StatusNotFound), makeErr: apiErr(status)}
+		s := syncService(t, "me/cfg", f)
+		s.Whence = func(context.Context) string { return string(github.FromLogin) }
+		if err := s.CreateSyncRepo(context.Background()); err == nil || !strings.Contains(err.Error(), "Administration") {
+			t.Fatalf("%d: %v", status, err)
+		}
+	}
+	// another failure, or another login, is not explained that way
+	f := &fakeAccess{acct: github.Account{Login: "me"}, repoErr: apiErr(http.StatusNotFound), makeErr: apiErr(http.StatusUnprocessableEntity)}
+	s := syncService(t, "me/cfg", f)
+	s.Whence = func(context.Context) string { return string(github.FromLogin) }
+	if err := s.CreateSyncRepo(context.Background()); err == nil || strings.Contains(err.Error(), "Administration") {
+		t.Fatal(err)
 	}
 }

@@ -90,12 +90,14 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 	r, err := s.Access.GetRepo(ctx, repo)
 	switch {
 	case isStatus(err, http.StatusNotFound) && s.fromApp(ctx):
-		// the login is ghwow's GitHub App's, which only sees the repositories it is installed on
+		// the login is ghwow's GitHub App's, which only sees the repositories it is installed on:
+		// either the repository is not there, or the app is not installed on it
 		out.State, out.InstallURL = SyncNoRepo, github.AppInstallURL
-		out.Message = "ghwow's GitHub App cannot see " + repo + ": install the app on that repository (and only that one), or create the repository first if it does not exist."
+		out.CanCreate = ownedBy(repo, acct.Login)
+		out.Message = "ghwow's GitHub App cannot see " + repo + ". If it exists, install the app on that repository (and only that one); if not, create it (private) and then install the app on it."
 	case isStatus(err, http.StatusNotFound):
 		out.State = SyncNoRepo
-		out.CanCreate = strings.EqualFold(strings.SplitN(repo, "/", 2)[0], acct.Login)
+		out.CanCreate = ownedBy(repo, acct.Login)
 		out.Message = repo + " does not exist (or " + acct.Login + " cannot see it)."
 	case err != nil:
 		out.State, out.Message = SyncUnknown, "Could not read "+repo+": "+firstLine(err)
@@ -107,6 +109,10 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 		out.State, out.Message = SyncReady, "Logged in as "+acct.Login+". "+repo+" is private and can be written to."
 	}
 	return out
+}
+
+func ownedBy(repo, login string) bool {
+	return strings.EqualFold(strings.SplitN(repo, "/", 2)[0], login)
 }
 
 func (s *Service) loginAdvice() string {
@@ -164,6 +170,9 @@ func (s *Service) CreateSyncRepo(ctx context.Context) error {
 	}
 	_, name, _ := strings.Cut(c.Repo, "/")
 	if err := s.Access.CreateRepo(ctx, name, "ghwow: addon lists and settings (private)", true); err != nil {
+		if c.InstallURL != "" && (isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusNotFound)) {
+			return fmt.Errorf("GitHub did not let ghwow's app create %s: the app has no permission to create repositories (an owner of the app allows \"Administration: read and write\" in its settings), or create the repository yourself, private: %w", c.Repo, err)
+		}
 		return fmt.Errorf("could not create %s: %w", c.Repo, err)
 	}
 	s.Log.Printf("created the private repository %s", c.Repo)

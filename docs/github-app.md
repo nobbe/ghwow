@@ -29,6 +29,14 @@ Then, by hand (the manifest cannot do these):
 `-starring` also asks for the permission to star repositories for the user. Whether a manifest may
 ask for it was not confirmed; without it, starring needs the `gh` login or a token.
 
-Limits of a GitHub App login: it cannot create the sync repository for you (the window's *Create
-private repo* button needs the `gh` login or a token with the `repo` scope), and its tokens expire
-and are renewed by ghwow.
+Creating the sync repository: the window's *Create private repo* button works with the app login if
+the app has **Administration: read and write** (`-create-repos`, on by default in the manifest). That is
+a strong permission on the repositories the app is installed on, so it is a choice: without it
+(`-create-repos=false`) the button reports that the app may not create repositories, and the user
+makes an empty private repository instead. A repository that was just created also has to have the
+app installed on it, once; the window opens the installation page for that.
+
+An app that is already registered gets the permission in its settings (Permissions & events >
+Repository permissions > Administration), and each installation has to accept the change.
+
+An app login's tokens expire and are renewed by ghwow.

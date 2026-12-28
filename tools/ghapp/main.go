@@ -26,6 +26,7 @@ func run(args []string, out, errOut io.Writer, open func(string), base Options, 
 	fs.StringVar(&o.Homepage, "homepage", "https://github.com/nobbe/ghwow", "the app's homepage")
 	fs.StringVar(&o.Org, "org", "", "register it for this organization instead of for you")
 	fs.BoolVar(&o.Starring, "starring", false, "also ask for the permission to star repositories (not every account type allows it in a manifest)")
+	fs.BoolVar(&o.CreateRepos, "create-repos", true, "also ask for Administration (write), so that the app can create the sync repository (a strong permission; -create-repos=false leaves it out)")
 	noOpen := fs.Bool("no-open", false, "do not open the browser")
 	if err := fs.Parse(args); err != nil {
 		return 2

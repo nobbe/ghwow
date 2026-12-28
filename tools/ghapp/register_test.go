@@ -32,6 +32,10 @@ func TestManifestAsksForTheLeastTheSyncNeeds(t *testing.T) {
 	if strings.Contains(string(b), "hook_attributes") || strings.Contains(string(b), "starring") {
 		t.Errorf("more than asked for: %s", b)
 	}
+	b, _ = manifest(Options{CreateRepos: true}, "r")
+	if !strings.Contains(string(b), `"administration":"write"`) {
+		t.Errorf("repository creation was asked for and not added: %s", b)
+	}
 	b, _ = manifest(Options{Starring: true}, "r")
 	if !strings.Contains(string(b), `"starring":"write"`) {
 		t.Errorf("starring was asked for and not added: %s", b)

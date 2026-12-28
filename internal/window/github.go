@@ -25,6 +25,7 @@ type ghState struct {
 	cancel    context.CancelFunc // ends a login that is waiting
 	err       string             // why the last login or creation failed
 	creating  bool
+	note      string // what to do next, after something worked
 }
 
 // checkGitHub looks at GitHub off the UI thread and shows what it found.
@@ -73,14 +74,20 @@ func (w *window) stopLogin() {
 
 // createRepo makes the sync repository (the user pressed the button that says so).
 func (w *window) createRepo() {
-	w.gh.creating, w.gh.err = true, ""
+	w.gh.creating, w.gh.err, w.gh.note = true, "", ""
+	install := w.gh.check.InstallURL
 	w.app.RequestUpdate()
 	go func() {
 		err := w.svc.CreateSyncRepo(context.Background())
 		w.app.Post(func() {
 			w.gh.creating = false
-			if err != nil {
+			switch {
+			case err != nil:
 				w.gh.err = err.Error()
+			case install != "":
+				// ghwow's app cannot write to the new repository until it is installed on it
+				w.gh.note = "The repository is created. Now install the GitHub App on it (the page is open), and come back."
+				openPage(install)
 			}
 			w.app.RequestUpdate()
 			w.checkGitHub()
@@ -126,6 +133,9 @@ func (w *window) githubStatus() []ui.View {
 	}
 	if g.err != "" {
 		out = append(out, say(g.err, modern.Warning))
+	}
+	if g.note != "" {
+		out = append(out, say(g.note, modern.Success))
 	}
 	var buttons []ui.View
 	if c.CanLogin {
