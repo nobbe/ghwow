@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -109,5 +110,28 @@ func TestWoWRunningWithoutPgrep(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if wowRunning() {
 		t.Fatal("no pgrep means not running")
+	}
+}
+
+func TestHasDisplay(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		if !hasDisplay() {
+			t.Fatal("other systems always have one")
+		}
+		return
+	}
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DISPLAY", "")
+	if hasDisplay() {
+		t.Fatal("no display server: ssh")
+	}
+	t.Setenv("DISPLAY", ":0")
+	if !hasDisplay() {
+		t.Fatal("X11")
+	}
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
+	if !hasDisplay() {
+		t.Fatal("Wayland")
 	}
 }

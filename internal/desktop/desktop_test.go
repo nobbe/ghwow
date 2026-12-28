@@ -17,7 +17,7 @@ func TestEnsureInstallsEntryAndIcons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Exec=" + exe + "\n", "Icon=" + ID, "StartupWMClass=" + ID, "Terminal=false"} {
+	for _, want := range []string{"Exec=" + exe + " gui\n", "Icon=" + ID, "StartupWMClass=" + ID, "Terminal=false"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("entry lacks %q:\n%s", want, b)
 		}
@@ -47,7 +47,7 @@ func TestEnsureIsIdempotentAndFollowsTheProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(data, "applications", ID+".desktop"))
-	if !strings.Contains(string(b), "Exec=/b/ghwow-gui\n") {
+	if !strings.Contains(string(b), "Exec=/b/ghwow-gui gui\n") {
 		t.Errorf("entry did not follow the program:\n%s", b)
 	}
 	// a changed icon is put back

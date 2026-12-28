@@ -71,7 +71,7 @@ func mustRead(name string) []byte {
 // entry is the menu entry. StartupWMClass ties a running window to it.
 func entry(exe string) string {
 	return "[Desktop Entry]\nType=Application\nName=ghwow\nComment=Install and update WoW addons from GitHub\n" +
-		"Exec=" + quoteExec(exe) + "\nIcon=" + ID + "\nStartupWMClass=" + ID + "\nTerminal=false\nCategories=Utility;\n"
+		"Exec=" + quoteExec(exe) + " gui\nIcon=" + ID + "\nStartupWMClass=" + ID + "\nTerminal=false\nCategories=Utility;\n"
 }
 
 // quoteExec quotes a path for the Exec key, where a space or one of a few characters would split it.

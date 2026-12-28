@@ -1,13 +1,13 @@
 id = "io.github.nobbe.ghwow"
 name = "ghwow"
-executable = "ghwow-gui"
-main = "./cmd/ghwow-gui"
+executable = "ghwow"
+main = "./cmd/ghwow"
 version = "0.1.0"
 build = 1
 icon = "assets/icon.svg"
 
 [windows]
-console = false
+console = true
 
 [linux]
 categories = ["Utility"]

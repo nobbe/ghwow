@@ -33,8 +33,12 @@ type App struct {
 	Sel      config.Selector // from the environment; flags override it
 	Source   Source
 	// Access names where the GitHub token comes from, for `list`; nil leaves it out.
-	Access  func(ctx context.Context) string
-	Version string
+	Access func(ctx context.Context) string
+	// GUI opens the window and returns when it is closed; nil in a program built without one.
+	GUI func(ctx context.Context, args []string) error
+	// HasDisplay says whether a window can be shown (not so over ssh); nil means no.
+	HasDisplay func() bool
+	Version    string
 	// Hook keeps the Lutris game file in step with the config; nil leaves Lutris alone.
 	Hook *lutris.Hook
 	// Now is the clock; time.Now if nil. Notify shows a desktop message; nil shows none.
@@ -62,7 +66,8 @@ const usageText = `usage: ghwow [command] [options]
 
 commands:
   list                    show the configured addons of each client
-  check [names]           show what is new, change nothing (the default command)
+  gui                     the window (what ghwow does when started without a command, if it can show one)
+  check [names]           show what is new, change nothing (the default without a window)
   update [names]          update all (or the named) addons
   add REPO                add an addon and install it
   remove NAME             uninstall an addon and take it off the list
@@ -82,6 +87,9 @@ Commands that change things need one client, or --all when there are several.`
 func (a *App) Run(ctx context.Context, args []string) int {
 	if len(args) == 0 {
 		args = []string{"check"}
+		if a.GUI != nil && a.HasDisplay != nil && a.HasDisplay() {
+			args = []string{"gui"}
+		}
 	}
 	cmd, rest := args[0], args[1:]
 	if keepsHook(cmd) {
@@ -109,6 +117,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdPostexit(ctx, rest)
 	case "prelaunch":
 		err = a.cmdPrelaunch(ctx, rest)
+	case "gui":
+		err = a.cmdGUI(ctx, rest)
 	case "version", "--version", "-V":
 		fmt.Fprintln(a.Out, "ghwow", a.Version)
 	case "help", "--help", "-h":

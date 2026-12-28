@@ -1,10 +1,10 @@
 //go:build gui
 
-// Command ghwow-gui is the window for ghwow: choose a WoW client, see its addons, check and update.
-// All the work is done by internal/app; this file only builds the window. It is behind the `gui`
+// Package window is the window of ghwow: choose a WoW client, see its addons, check and update.
+// All the work is done by internal/app; this package only builds the window. It is behind the `gui`
 // build tag because it needs a display to run, so the tests and the quality gate leave it out:
-// build it with `make gui`.
-package main
+// `make build` includes it in the program.
+package window
 
 import (
 	"context"
@@ -28,9 +28,7 @@ import (
 	wui "github.com/golang-gui/goui/widgets/ui"
 
 	"ghwow/internal/app"
-	"ghwow/internal/config"
 	"ghwow/internal/desktop"
-	"ghwow/internal/github"
 )
 
 type rowModel struct{ *gui.SliceListModel[app.Row] }
@@ -270,42 +268,28 @@ func installDesktop() {
 	}
 }
 
-func main() {
-	fontName := flag.String("font", "Noto Sans", "font family")
-	fontSize := flag.Float64("size", 13, "font size in pt")
-	light := flag.Bool("light", false, "light theme instead of dark")
-	accent := flag.String("accent", "#5B8DEF", "accent colour, #rrggbb")
-	flag.Parse()
-	svc, err := newService()
-	if err != nil {
-		log.Fatal(err)
+// Run opens the window and returns when it is closed. args are the window's own options.
+func Run(svc *app.Service, args []string) error {
+	fs := flag.NewFlagSet("gui", flag.ContinueOnError)
+	fontName := fs.String("font", "Noto Sans", "font family")
+	fontSize := fs.Float64("size", 13, "font size in pt")
+	light := fs.Bool("light", false, "light theme instead of dark")
+	accent := fs.String("accent", "#5B8DEF", "accent colour, #rrggbb")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if _, err := os.Stat(svc.Paths.Config); err != nil {
+		return fmt.Errorf("no config at %s - run `ghwow init --dir PATH` first", svc.Paths.Config)
 	}
 	installDesktop()
 	w := newWindow(svc)
-	err = ui.Run(desktop.ID, func(a ui.App) ui.RootView {
+	return ui.Run(desktop.ID, func(a ui.App) ui.RootView {
 		w.app = a
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(640, 400).Center(true).
 			OnDestroy(func() { a.Quit() }).Content(w.content())
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-// newService is ghwow with the real files and the real GitHub.
-func newService() (*app.Service, error) {
-	paths, err := config.DefaultPaths()
-	if err != nil {
-		return nil, err
-	}
-	login := &github.Login{Path: filepath.Join(filepath.Dir(paths.State), "auth.json")}
-	src := github.New(github.Chain(github.EnvToken{}, &github.GhToken{}, login))
-	if _, err := os.Stat(paths.Config); err != nil {
-		return nil, fmt.Errorf("no config at %s - run `ghwow init --dir PATH` first", paths.Config)
-	}
-	return &app.Service{Paths: paths, Source: src}, nil
 }
 
 // sheet builds the Modern stylesheet, dark by default, with font and accent overrides.

@@ -1,5 +1,6 @@
-// Command ghwow installs and updates WoW addons straight from GitHub. This is the Go version;
-// the Python tool in the repository root stays the one in use until this replaces it.
+// Command ghwow installs and updates WoW addons straight from GitHub: a command line, and a window
+// that opens when it is started without a command. This is the Go version; the Python tool in the
+// repository root stays the one in use until this replaces it.
 package main
 
 import (
@@ -10,9 +11,11 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
+	"ghwow/internal/app"
 	"ghwow/internal/cli"
 	"ghwow/internal/config"
 	"ghwow/internal/github"
@@ -45,6 +48,15 @@ func wowRunning() bool {
 	return exec.Command("pgrep", "-f", `^[A-Za-z]:\\.*\\[Ww]ow[A-Za-z0-9]*\.exe`).Run() == nil
 }
 
+// hasDisplay says whether a window can be opened: on Linux when a display server is there (not over
+// ssh), elsewhere always.
+func hasDisplay() bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != ""
+}
+
 // notify shows a desktop message, if notify-send is there.
 func notify(title, body string) {
 	if path, err := exec.LookPath("notify-send"); err == nil {
@@ -64,12 +76,13 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	}
 	gh := &github.GhToken{}
 	login := &github.Login{Path: filepath.Join(filepath.Dir(paths.State), "auth.json")}
+	src := github.New(github.Chain(github.EnvToken{}, gh, login))
 	return &cli.App{
 		Out: out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},
-		Source: github.New(github.Chain(github.EnvToken{}, gh, login)),
+		Source: src, GUI: guiFor(&app.Service{Paths: paths, Source: src}), HasDisplay: hasDisplay,
 		Access: func(ctx context.Context) string {
 			src, _ := github.Where(ctx, gh, login)
 			if src == github.FromNone {
