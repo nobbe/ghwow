@@ -119,16 +119,16 @@ func (w *window) markFound(repo string, change func(*app.Found)) {
 func (w *window) foundTable() ui.View {
 	return wui.TableView[app.Found](w.foundM,
 		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, f app.Found) ui.View {
-			return w.nameCell(foundEntry(f), func() { w.foundM.SetItems(w.found) })
-		}).Width(nameWidth),
+			return w.nameCell(foundEntry(f))
+		}).Width(nameWidth).Expand(true),
 		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, f app.Found) ui.View {
 			return w.starButton(f.Stars, f.Starred, func() { w.toggleStar(f) })
 		}).Width(90),
 		wui.TableColumn("mode", "Install", func(_ widgets.TableRow, f app.Found) ui.View {
 			return cell(f.Mode, modern.MutedText)
 		}).Width(80),
-		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View { return w.foundActions(f) }).Width(110).Expand(true),
-	).ID("found")
+		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View { return w.foundActions(f) }).Width(110),
+	).ID("found").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("find:", id, w.refreshFound) }) })
 }
 
 // foundEntry is what a search result's line says.
@@ -195,3 +195,5 @@ func (w *window) modeBar() ui.View {
 	}
 	return ui.HBox(btn("My addons", false), btn("Find addons", true)).Spacing(8)
 }
+
+func (w *window) refreshFound() { w.foundM.SetItems(w.found) }

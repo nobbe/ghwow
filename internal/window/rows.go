@@ -19,13 +19,9 @@ import (
 	"github.com/golang-gui/goui/ui"
 )
 
-// textWidth keeps the text of every line as wide as the column, so that the button around a line
-// (which centres what is in it) fills it.
 const (
-	textWidth = 210 // the text of a line is at least this wide
-	nameWidth = 340 // the width of the column of names
-
-	childIndent = 28 // how far a sub-addon is moved in
+	nameWidth   = 340 // the least width of the column of names; it takes what is left over
+	childIndent = 28  // how far a sub-addon is moved in
 )
 
 const picSide = 32 // the size of an addon's icon in the lists
@@ -90,9 +86,10 @@ type entry struct {
 	needs                   string   // what it needs, said on the line
 }
 
-// nameCell is the first cell of a line: the icon, the name and the author. Pressing it opens the
-// line to show everything there is to say, and shuts it again; refresh draws the list again.
-func (w *window) nameCell(e entry, refresh func()) ui.View {
+// nameCell is the first cell of a line: the icon, the name and the author, and under them as much of
+// the text as there is room for. The line is opened by the table (see openRow) and then says
+// everything there is to say.
+func (w *window) nameCell(e entry) ui.View {
 	open := w.opened[e.id]
 	name, sub := e.title, e.repo
 	if name == "" {
@@ -117,23 +114,32 @@ func (w *window) nameCell(e entry, refresh func()) ui.View {
 			lines = append(lines, ui.Label(x).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
 		}
 	case e.brief != "":
-		lines = append(lines, ui.Label(truncate(e.brief, 70)).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
+		lines = append(lines, ui.Label(truncate(e.brief, 160)).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
 	}
-	text := ui.VBox(lines...).Spacing(3).CrossAlign(layout.CrossStart).MinWidth(textWidth)
-	indent := float32(0)
+	text := ui.VBox(lines...).Spacing(3).CrossAlign(layout.CrossStart).MainWeight(1)
+	body := ui.HBox(ui.Image(w.pic(e.repo, e.icon)).ContentSize(picSide, picSide), text).Spacing(10).CrossAlign(layout.CrossStart)
+	insets := geometry.Insets{Left: 8, Top: 8, Right: 8, Bottom: 8}
 	if e.child {
-		indent = childIndent
+		insets.Left += childIndent
 	}
-	body := ui.HBox(ui.Image(w.pic(e.repo, e.icon)).ContentSize(picSide, picSide), text.MainWeight(1)).
-		Spacing(10).CrossAlign(layout.CrossStart).MinWidth(nameWidth - 12 - indent)
-	if e.child {
-		body = ui.HBox(body).Paddings(geometry.Insets{Left: indent})
+	return ui.HBox(body.MainWeight(1)).Paddings(insets).CrossAlign(layout.CrossStart)
+}
+
+// openRow is what pressing a line does: an open line is shut, a shut one is opened, and the line that
+// was open is shut. group says which list the line is in.
+func (w *window) openRow(group, id string, refresh func()) {
+	key := group + id
+	was := w.opened[key]
+	for k := range w.opened {
+		if strings.HasPrefix(k, group) {
+			delete(w.opened, k)
+		}
 	}
-	return ui.Button().Style(modern.Flat).Content(body).OnClick(func() {
-		w.opened[e.id] = !open
-		refresh()
-		w.app.RequestUpdate()
-	})
+	if !was {
+		w.opened[key] = true
+	}
+	refresh()
+	w.app.RequestUpdate()
 }
 
 // starButton is the star with the count beside it. Pressing it stars or unstars.

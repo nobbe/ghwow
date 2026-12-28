@@ -251,13 +251,13 @@ func statusStyle(r app.Row) string {
 
 func (w *window) table() ui.View {
 	return wui.TableView[app.Row](w.rowsM,
-		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, r app.Row) ui.View { return w.nameCell(w.rowEntry(r), w.refreshRows) }).Width(nameWidth),
+		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, r app.Row) ui.View { return w.nameCell(w.rowEntry(r)) }).Width(nameWidth).Expand(true),
 		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, r app.Row) ui.View { return w.rowStars(r) }).Width(90),
 		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View {
 			return ui.HBox(ui.VBox(ui.Label(r.Installed), ui.Label(r.Mode).Style(modern.MutedText)).Spacing(2)).Padding(8)
 		}).Width(110),
-		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(170).Expand(true),
-	).ID("addons")
+		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(170),
+	).ID("addons").OnCurrent(func(id string) { w.app.Post(func() { w.openRow("my:", id, w.refreshRows) }) })
 }
 
 func (w *window) content() ui.View {
@@ -379,7 +379,7 @@ func (w *window) refreshRows() { w.rowsM.SetItems(w.shown()) }
 
 // rowEntry is what an installed addon's line says.
 func (w *window) rowEntry(r app.Row) entry {
-	e := entry{id: r.Repo, repo: r.Repo, title: r.Title, author: r.Author, icon: r.Icon, brief: r.Notes, full: r.Notes}
+	e := entry{id: "my:" + r.Repo, repo: r.Repo, title: r.Title, author: r.Author, icon: r.Icon, brief: r.Notes, full: r.Notes}
 	var needs []string
 	for _, n := range r.Needs {
 		if p, ok := w.row(n); ok {
