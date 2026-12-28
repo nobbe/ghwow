@@ -98,9 +98,10 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	}
 	// The window keeps watching for Battle.net and the game while it is open.
 	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src, Log: lg,
-		Access: src,
-		Login:  ghLogin(gh),
-		Whence: whence(gh, login),
+		Access:   src,
+		Login:    loginMethod(gh, login, github.DeviceClientID),
+		CanLogin: func() bool { return github.DeviceClientID != "" || github.GhInstalled() },
+		Whence:   whence(gh, login),
 	}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }
@@ -126,9 +127,23 @@ func main() {
 	exit(code)
 }
 
-// ghLogin is the login in the browser, through the gh tool.
-func ghLogin(gh *github.GhToken) func(ctx context.Context, refresh bool, show func(app.LoginCode)) error {
+// appClientID is the client id of the GitHub App to log in with: GHWOW_CLIENT_ID, else ghwow's own.
+func appClientID() string {
+	if id := os.Getenv("GHWOW_CLIENT_ID"); id != "" {
+		return id
+	}
+	return github.DeviceClientID
+}
+
+// loginMethod logs in through the browser: with ghwow's own GitHub App (the device flow) when it has
+// a client id, and otherwise through the gh tool. Both show the code the user is to type.
+func loginMethod(gh *github.GhToken, login *github.Login, clientID string) func(ctx context.Context, refresh bool, show func(app.LoginCode)) error {
 	return func(ctx context.Context, refresh bool, show func(app.LoginCode)) error {
+		if clientID != "" && !refresh {
+			return login.DeviceLogin(ctx, clientID, func(d github.DeviceCode) {
+				show(app.LoginCode{Code: d.UserCode, URL: d.VerificationURI})
+			})
+		}
 		err := github.GhLogin(ctx, refresh, "repo", func(d github.DeviceCode) {
 			show(app.LoginCode{Code: d.UserCode, URL: d.VerificationURI})
 		})

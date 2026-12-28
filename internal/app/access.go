@@ -47,6 +47,9 @@ type SyncCheck struct {
 	CanLogin  bool // a login in the browser would help, and gh is there to do it
 	Refresh   bool // the login is gh's: it is asked for more permission instead of a new login
 	CanCreate bool // the repo can be created (it is under the user's own name)
+	// InstallURL, when set, is the page where ghwow's GitHub App is installed on the repository: the
+	// login is the app's and the app cannot see the repository yet.
+	InstallURL string
 }
 
 // Problem says whether something is wrong that the user should hear about.
@@ -72,7 +75,7 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 	repo := root.Sync.Repo
 	acct, err := s.Access.Whoami(ctx)
 	if isStatus(err, http.StatusUnauthorized) {
-		return SyncCheck{State: SyncNoLogin, Repo: repo, CanLogin: s.Login != nil && github.GhInstalled(),
+		return SyncCheck{State: SyncNoLogin, Repo: repo, CanLogin: s.canLogin(),
 			Message: "GitHub is not set up: ghwow is not logged in, so it cannot reach " + repo + "." + s.loginAdvice()}
 	}
 	if err != nil {
@@ -80,12 +83,16 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 	}
 	out := SyncCheck{Account: acct.Login, Repo: repo}
 	if acct.ScopesKnown && !acct.Has("repo") {
-		out.State, out.CanLogin, out.Refresh = SyncNeedsScope, s.Login != nil && github.GhInstalled(), s.fromGh(ctx)
+		out.State, out.CanLogin, out.Refresh = SyncNeedsScope, s.canLogin(), s.fromGh(ctx)
 		out.Message = "Logged in as " + acct.Login + ", but the login may not use private repositories (it needs the \"repo\" permission), so " + repo + " cannot be used."
 		return out
 	}
 	r, err := s.Access.GetRepo(ctx, repo)
 	switch {
+	case isStatus(err, http.StatusNotFound) && s.fromApp(ctx):
+		// the login is ghwow's GitHub App's, which only sees the repositories it is installed on
+		out.State, out.InstallURL = SyncNoRepo, github.AppInstallURL
+		out.Message = "ghwow's GitHub App cannot see " + repo + ": install the app on that repository (and only that one), or create the repository first if it does not exist."
 	case isStatus(err, http.StatusNotFound):
 		out.State = SyncNoRepo
 		out.CanCreate = strings.EqualFold(strings.SplitN(repo, "/", 2)[0], acct.Login)
@@ -106,10 +113,17 @@ func (s *Service) loginAdvice() string {
 	switch {
 	case s.Login == nil:
 		return ""
-	case !github.GhInstalled():
+	case !s.canLogin():
 		return " Install the gh tool (https://cli.github.com) to log in from here, or set GITHUB_TOKEN."
 	}
 	return ""
+}
+
+func (s *Service) canLogin() bool { return s.Login != nil && s.CanLogin != nil && s.CanLogin() }
+
+// fromApp says whether the token in use is the one of ghwow's own login (its GitHub App).
+func (s *Service) fromApp(ctx context.Context) bool {
+	return s.Whence != nil && s.Whence(ctx) == string(github.FromLogin)
 }
 
 // fromGh says whether the token in use is the one of the gh tool.

@@ -273,8 +273,8 @@ func TestLogout(t *testing.T) {
 
 func TestClientID(t *testing.T) {
 	t.Setenv("GHWOW_CLIENT_ID", "")
-	if _, err := ClientID(config.Sync{}); err == nil || !strings.Contains(err.Error(), "client id") {
-		t.Fatalf("%v", err)
+	if id, err := ClientID(config.Sync{}); err != nil || id != DeviceClientID {
+		t.Fatalf("the built in id was not used: %q %v", id, err)
 	}
 	if id, _ := ClientID(config.Sync{ClientID: "from-config"}); id != "from-config" {
 		t.Fatalf("%q", id)

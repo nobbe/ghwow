@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,16 +63,15 @@ func TestCheckSyncReady(t *testing.T) {
 func TestCheckSyncWithoutLoginOffersTheLogin(t *testing.T) {
 	s := syncService(t, "me/cfg", &fakeAccess{whoErr: apiErr(http.StatusUnauthorized)})
 	s.Login = func(context.Context, bool, func(LoginCode)) error { return nil }
-	t.Setenv("PATH", t.TempDir())
+	can := false
+	s.CanLogin = func() bool { return can }
 	c := s.CheckSync(context.Background())
 	if c.State != SyncNoLogin || !c.Problem() || c.CanLogin || !strings.Contains(c.Message, "Install the gh tool") {
-		t.Fatalf("no gh: %+v", c)
+		t.Fatalf("no way to log in: %+v", c)
 	}
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"), 0o755)
-	t.Setenv("PATH", dir)
+	can = true
 	if c = s.CheckSync(context.Background()); !c.CanLogin || strings.Contains(c.Message, "Install") {
-		t.Fatalf("with gh: %+v", c)
+		t.Fatalf("with a way: %+v", c)
 	}
 	s.Login = nil
 	if c = s.CheckSync(context.Background()); c.CanLogin {
@@ -84,6 +82,7 @@ func TestCheckSyncWithoutLoginOffersTheLogin(t *testing.T) {
 func TestCheckSyncNeedsTheRepoScope(t *testing.T) {
 	f := &fakeAccess{acct: github.Account{Login: "me", ScopesKnown: true, Scopes: []string{"gist"}}}
 	s := syncService(t, "me/cfg", f)
+	s.Login, s.CanLogin = func(context.Context, bool, func(LoginCode)) error { return nil }, func() bool { return true }
 	s.Whence = func(context.Context) string { return "gh" }
 	if c := s.CheckSync(context.Background()); c.State != SyncNeedsScope || !c.Refresh || !strings.Contains(c.Message, "repo") {
 		t.Fatalf("%+v", c)
@@ -175,5 +174,18 @@ func TestLoginGitHub(t *testing.T) {
 	var got LoginCode
 	if err := s.LoginGitHub(context.Background(), true, func(c LoginCode) { got = c }); err == nil || !refreshed || got.Code != "AB12-CD34" {
 		t.Fatal(err, refreshed, got)
+	}
+}
+
+func TestAppLoginThatCannotSeeTheRepoIsToldToInstallTheApp(t *testing.T) {
+	f := &fakeAccess{acct: github.Account{Login: "me"}, repoErr: apiErr(http.StatusNotFound)}
+	s := syncService(t, "me/cfg", f)
+	s.Whence = func(context.Context) string { return string(github.FromLogin) }
+	c := s.CheckSync(context.Background())
+	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || c.CanCreate || !strings.Contains(c.Message, "install the app") {
+		t.Fatalf("%+v", c)
+	}
+	if err := s.CreateSyncRepo(context.Background()); err == nil || len(f.created) != 0 {
+		t.Fatalf("an app login created a repository: %v %v", err, f.created)
 	}
 }

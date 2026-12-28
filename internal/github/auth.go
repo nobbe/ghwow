@@ -19,9 +19,16 @@ import (
 // LoginBase is where the OAuth endpoints live.
 const LoginBase = "https://github.com"
 
-// DeviceClientID is the client id of ghwow's own GitHub App. Until one is registered it is empty
-// and a client id has to come from [sync] client_id or GHWOW_CLIENT_ID.
-const DeviceClientID = ""
+// DeviceClientID is the client id of ghwow's own GitHub App (it is not a secret), AppSlug its name
+// in the address of its pages. A different client id can come from [sync] client_id or
+// GHWOW_CLIENT_ID.
+const (
+	DeviceClientID = "Iv23liboaAjMKshy3tUy"
+	AppSlug        = "ghwow"
+)
+
+// AppInstallURL is where the app is installed on a repository.
+const AppInstallURL = "https://github.com/apps/" + AppSlug + "/installations/new"
 
 // ClientID finds the GitHub App client id for the device login.
 func ClientID(sync config.Sync) (string, error) {

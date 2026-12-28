@@ -135,6 +135,10 @@ func (w *window) githubStatus() []ui.View {
 		}
 		buttons = append(buttons, ui.Button(label).OnClick(w.startLogin))
 	}
+	if c.InstallURL != "" {
+		url := c.InstallURL
+		buttons = append(buttons, ui.Button("Install the GitHub App").OnClick(func() { openPage(url) }))
+	}
 	if c.CanCreate {
 		buttons = append(buttons, ui.Button("Create private repo "+c.Repo).OnClick(w.createRepo))
 	}

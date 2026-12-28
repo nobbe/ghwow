@@ -3,11 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"ghwow/internal/app"
 	"ghwow/internal/github"
@@ -144,7 +148,7 @@ func TestGhLoginHandsTheCodeOnAndForgetsTheOldToken(t *testing.T) {
 	gh := &github.GhToken{Run: func(context.Context) ([]byte, error) { n++; return []byte("t"), nil }}
 	gh.Token(context.Background())
 	var got app.LoginCode
-	if err := ghLogin(gh)(context.Background(), false, func(c app.LoginCode) { got = c }); err != nil || got.Code != "AB12-CD34" {
+	if err := loginMethod(gh, nil, "")(context.Background(), false, func(c app.LoginCode) { got = c }); err != nil || got.Code != "AB12-CD34" {
 		t.Fatal(err, got)
 	}
 	gh.Token(context.Background())
@@ -159,5 +163,41 @@ func TestWhenceNamesTheSource(t *testing.T) {
 	gh := &github.GhToken{Run: func(context.Context) ([]byte, error) { return []byte("t"), nil }}
 	if got := whence(gh, nil)(context.Background()); got != string(github.FromGh) {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestLoginMethodUsesTheAppWhenThereIsAClientID(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.URL.Path == "/login/device/code" {
+			io.WriteString(w, `{"device_code":"d","user_code":"AB12-CD34","verification_uri":"https://github.com/login/device","interval":1,"expires_in":60}`)
+			return
+		}
+		io.WriteString(w, `{"access_token":"tok"}`)
+	}))
+	defer srv.Close()
+	login := &github.Login{Path: filepath.Join(t.TempDir(), "auth.json"), Base: srv.URL,
+		Sleep: func(context.Context, time.Duration) error { return nil }}
+	var got app.LoginCode
+	if err := loginMethod(&github.GhToken{}, login, "Iv1.x")(context.Background(), false, func(c app.LoginCode) { got = c }); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != "AB12-CD34" || got.URL != "https://github.com/login/device" {
+		t.Errorf("%+v", got)
+	}
+	if tok, _ := login.Token(context.Background()); tok != "tok" {
+		t.Errorf("the login was not saved: %q", tok)
+	}
+}
+
+func TestAppClientIDPrefersTheEnvironment(t *testing.T) {
+	t.Setenv("GHWOW_CLIENT_ID", "")
+	if appClientID() != github.DeviceClientID {
+		t.Error("the built in id was not used")
+	}
+	t.Setenv("GHWOW_CLIENT_ID", "Iv1.mine")
+	if appClientID() != "Iv1.mine" {
+		t.Error("the environment was ignored")
 	}
 }

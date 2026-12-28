@@ -37,6 +37,8 @@ type Service struct {
 	Access Access
 	Login  func(ctx context.Context, refresh bool, show func(LoginCode)) error
 	Whence func(ctx context.Context) string
+	// CanLogin says whether a login from here can work (ghwow's own app, or the gh tool); nil: no.
+	CanLogin func() bool
 }
 
 // Client is one WoW client that can be chosen.

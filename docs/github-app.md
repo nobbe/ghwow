@@ -22,7 +22,8 @@ the point: install it on the sync repository alone, not on "all repositories".
 Then, by hand (the manifest cannot do these):
 
 1. Open the app's settings page (printed) and tick **Enable Device Flow**.
-2. Put the client id in `DeviceClientID` in `internal/github/auth.go`.
+2. Put the client id in `DeviceClientID` in `internal/github/auth.go` (done for the app "ghwow"; a
+   fork with its own app can use `GHWOW_CLIENT_ID`).
 3. Install the app on the sync repository: `https://github.com/apps/<slug>/installations/new`.
 
 `-starring` also asks for the permission to star repositories for the user. Whether a manifest may
