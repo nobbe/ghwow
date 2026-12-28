@@ -642,3 +642,29 @@ func TestRemoveUninstallsAndForgets(t *testing.T) {
 		t.Fatal("no config")
 	}
 }
+
+func TestAnAddedAddonIsInTheRowsAtOnceAndLast(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
+	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
+	found, _, _ := e.find("p/forever", "x", false)
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.s.Rows("p/forever")
+	if err != nil || len(rows) != 4 || rows[3].Repo != "o/new" || rows[3].Installed == "" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+}
+
+func TestFoundIsCalledByItsTitleElseItsRepository(t *testing.T) {
+	f := Found{Info: search.Info{Repo: "o/x"}}
+	if f.Name() != "o/x" {
+		t.Fatal(f.Name())
+	}
+	f.Title = "Fine Addon"
+	if f.Name() != "Fine Addon" {
+		t.Fatal(f.Name())
+	}
+}

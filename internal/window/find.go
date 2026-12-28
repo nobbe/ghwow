@@ -134,7 +134,7 @@ func (w *window) foundMessage() string {
 
 // addFound installs a result and puts it on the list.
 func (w *window) addFound(f app.Found) {
-	w.task("Installing "+f.Repo, func(ctx context.Context, key string) (func(), string, bool, error) {
+	w.task("Installing "+f.Name(), func(ctx context.Context, key string) (func(), string, bool, error) {
 		if err := w.svc.AddFound(ctx, key, f.Info); err != nil {
 			return nil, "", false, err
 		}
@@ -145,7 +145,7 @@ func (w *window) addFound(f app.Found) {
 				w.rows = rows
 				w.rowsM.SetItems(w.shown())
 			}
-		}, "Added " + f.Repo + " - type /reload in the game", true, nil
+		}, "Added " + f.Name() + " - type /reload in the game", true, nil
 	})
 }
 
@@ -153,7 +153,7 @@ func (w *window) addFound(f app.Found) {
 func (w *window) toggleStar(f app.Found) {
 	on := !f.Starred
 	verb := map[bool]string{true: "Starring ", false: "Removing the star from "}[on]
-	w.task(verb+f.Repo, func(ctx context.Context, _ string) (func(), string, bool, error) {
+	w.task(verb+f.Name(), func(ctx context.Context, _ string) (func(), string, bool, error) {
 		if err := w.svc.SetStar(ctx, f.Repo, on); err != nil {
 			return nil, "", false, fmt.Errorf("%s: %w (the login may not be allowed to star)", f.Repo, err)
 		}
@@ -166,7 +166,7 @@ func (w *window) toggleStar(f app.Found) {
 					x.Stars--
 				}
 			})
-		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + f.Repo, true, nil
+		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + f.Name(), true, nil
 	})
 }
 

@@ -430,13 +430,14 @@ func (w *window) rowStars(r app.Row) ui.View {
 	if !ok {
 		return cell("-", modern.MutedText)
 	}
-	return w.starButton(s.Count, s.Starred, func() { w.starRow(r.Repo, s) })
+	return w.starButton(s.Count, s.Starred, func() { w.starRow(r, s) })
 }
 
 // starRow stars or unstars an installed addon, as asked by pressing its star.
-func (w *window) starRow(repo string, was app.RepoStars) {
+func (w *window) starRow(r app.Row, was app.RepoStars) {
+	repo := r.Repo
 	on := !was.Starred
-	w.task(map[bool]string{true: "Starring ", false: "Removing the star from "}[on]+repo, func(ctx context.Context, _ string) (func(), string, bool, error) {
+	w.task(map[bool]string{true: "Starring ", false: "Removing the star from "}[on]+r.Name(), func(ctx context.Context, _ string) (func(), string, bool, error) {
 		if err := w.svc.SetStar(ctx, repo, on); err != nil {
 			return nil, "", false, fmt.Errorf("%s: %w (the login may not be allowed to star)", repo, err)
 		}
@@ -446,7 +447,7 @@ func (w *window) starRow(repo string, was app.RepoStars) {
 			s.Count = max(0, s.Count+map[bool]int{true: 1, false: -1}[on])
 			w.stars[repo] = s
 			w.refreshRows()
-		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + repo, true, nil
+		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + r.Name(), true, nil
 	})
 }
 

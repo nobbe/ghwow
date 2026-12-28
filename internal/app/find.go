@@ -23,6 +23,14 @@ type Found struct {
 	Starred   bool // the user has starred the repository
 }
 
+// Name is what to call the addon: its title, else its repository.
+func (f Found) Name() string {
+	if f.Title != "" {
+		return f.Title
+	}
+	return f.Repo
+}
+
 // starPages is how many pages of 100 starred repositories are read to mark the results.
 const starPages = 5
 
