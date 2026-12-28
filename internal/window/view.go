@@ -285,8 +285,8 @@ func installDesktop() {
 	}
 }
 
-// Run opens the window and returns when it is closed. args are the window's own options.
-func Run(svc *app.Service, args []string) error {
+// Run opens the window and returns when it is closed, or when ctx ends. args are the window's own options.
+func Run(ctx context.Context, svc *app.Service, args []string) error {
 	fs := flag.NewFlagSet("gui", flag.ContinueOnError)
 	fontName := fs.String("font", "Noto Sans", "font family")
 	fontSize := fs.Float64("size", 13, "font size in pt")
@@ -302,6 +302,10 @@ func Run(svc *app.Service, args []string) error {
 	w := newWindow(svc)
 	return ui.Run(desktop.ID, func(a ui.App) ui.RootView {
 		w.app = a
+		go func() { // Ctrl+C or a request to end the program closes the window too
+			<-ctx.Done()
+			a.Post(a.Quit)
+		}()
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(640, 400).Center(true).
 			OnDestroy(func() { a.Quit() }).Content(w.content())
