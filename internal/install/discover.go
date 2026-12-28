@@ -11,8 +11,18 @@ import (
 	"ghwow/internal/config"
 )
 
-// safeFolder is what a folder name in AddOns may look like. It rules out slashes and a leading dot.
-var safeFolder = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\- ]*$`)
+// safeFolder is what a folder name in AddOns may look like. It rules out slashes, a leading dot and a
+// dot or a space at the end (Windows drops those, so "Foo." would be "Foo" there, past every check
+// that compares names).
+var safeFolder = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_.\- ]*[A-Za-z0-9_\-])?$`)
+
+// reservedNames are what Windows keeps for devices, with or without an extension.
+var reservedNames = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$`)
+
+// folderOK says whether name can be the name of an addon's folder.
+func folderOK(name string) bool {
+	return safeFolder.MatchString(name) && !reservedNames.MatchString(name)
+}
 
 // Folder is one addon folder found in an unpacked repo.
 type Folder struct {
@@ -47,7 +57,7 @@ func AddonDirs(root string, entry config.Addon) ([]Folder, error) {
 		return nil, fmt.Errorf("no addon folders (with a .toc) found in %s", entry.Repo)
 	}
 	for _, f := range found {
-		if !safeFolder.MatchString(f.Name) {
+		if !folderOK(f.Name) {
 			return nil, fmt.Errorf("refusing unsafe folder name %q", f.Name)
 		}
 	}
@@ -161,7 +171,7 @@ func PackageAs(root string) string {
 			continue
 		}
 		v = strings.Trim(strings.TrimSpace(v), `"'`)
-		if safeFolder.MatchString(v) && v != "." && v != ".." {
+		if folderOK(v) {
 			return v
 		}
 		return ""

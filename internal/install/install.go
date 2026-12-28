@@ -331,7 +331,7 @@ func (s *Session) removeLeftovers(addonsDir, repo string, keep []string) error {
 		p := filepath.Join(addonsDir, old)
 		// kept: the same name, or the same folder under another case (it must not be deleted
 		// right after it was installed)
-		if ownsFolder(addonsDir, keep, old) || others[strings.ToLower(old)] || !safeFolder.MatchString(old) {
+		if ownsFolder(addonsDir, keep, old) || others[strings.ToLower(old)] || !folderOK(old) {
 			continue
 		}
 		if st, err := os.Lstat(p); err == nil && st.IsDir() {

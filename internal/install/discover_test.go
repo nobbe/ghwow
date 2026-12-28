@@ -223,6 +223,10 @@ func TestARootAddonIsCalledWhatItsPkgmetaSays(t *testing.T) {
 		"package-as: MagicEraser\nenable-nolib-creation: no\n": "MagicEraser",
 		"externals:\n  x: y\npackage-as: \"Quoted Name\"\r\n":  "Quoted Name",
 		"package-as: ../escape\n":                              "Magic-Eraser", // not a folder name: the repo's
+		"package-as: Magic.\n":                                 "Magic-Eraser", // Windows would drop the dot
+		"package-as: \"Magic \"\n":                             "Magic-Eraser",
+		"package-as: NUL\n":                                    "Magic-Eraser",
+		"package-as: com1.txt\n":                               "Magic-Eraser",
 		"package-as: ..\n":                                     "Magic-Eraser",
 		"enable-nolib-creation: no\n":                          "Magic-Eraser",
 	} {

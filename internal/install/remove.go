@@ -13,7 +13,7 @@ func (s *Session) Remove(addonsDir, repo string) error {
 		return nil
 	}
 	for _, f := range e.Folders {
-		if !safeFolder.MatchString(f) {
+		if !folderOK(f) {
 			continue
 		}
 		p := filepath.Join(addonsDir, f)
