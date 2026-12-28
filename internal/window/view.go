@@ -32,9 +32,11 @@ import (
 	"ghwow/internal/desktop"
 )
 
+// rowModel is the list of installed addons. The models are used through pointers: the table keeps
+// its place only for a model it recognises as the same one, and GOUI does that by pointer.
 type rowModel struct{ *gui.SliceListModel[app.Row] }
 
-func (m rowModel) RowID(i int) string { return m.ItemAt(i).Repo }
+func (m *rowModel) RowID(i int) string { return m.ItemAt(i).Repo }
 
 // window is the state of the one window. It is only touched on the UI thread.
 type window struct {
@@ -48,7 +50,7 @@ type window struct {
 	good     bool // the message is good news
 	busy     bool
 	started  bool
-	rowsM    rowModel
+	rowsM    *rowModel
 	finding  bool // the search is shown instead of the client's addons
 	query    string
 	found    []app.Found
@@ -63,7 +65,7 @@ type window struct {
 	settingsOpen bool
 	settingsErr  string
 	autoUpdate   bool // install the updates a check finds when a client is opened
-	foundM       foundModel
+	foundM       *foundModel
 	choices      *gui.SliceListModel[wui.DropDownItem]
 	opened       map[string]bool // lines that are open: the whole text is shown
 	pics         map[string]image.Image
@@ -72,7 +74,7 @@ type window struct {
 }
 
 func newWindow(svc *app.Service) *window {
-	w := &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
+	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
 	w.foundM.ready = func() bool { return w.more && !w.busy && w.current != "" }

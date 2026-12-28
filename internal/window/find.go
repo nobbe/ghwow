@@ -26,20 +26,20 @@ type foundModel struct {
 	fetch func()
 }
 
-func (m foundModel) RowID(i int) string { return m.ItemAt(i).Repo }
+func (m *foundModel) RowID(i int) string { return m.ItemAt(i).Repo }
 
 // CanRequestItems says whether there is a next page that is not being fetched already.
-func (m foundModel) CanRequestItems() bool { return m.ready != nil && m.ready() }
+func (m *foundModel) CanRequestItems() bool { return m.ready != nil && m.ready() }
 
 // RequestItems fetches the next page.
-func (m foundModel) RequestItems() {
+func (m *foundModel) RequestItems() {
 	if m.fetch != nil {
 		m.fetch()
 	}
 }
 
-func newFoundModel() foundModel {
-	return foundModel{SliceListModel: gui.NewSliceListModel[app.Found](nil)}
+func newFoundModel() *foundModel {
+	return &foundModel{SliceListModel: gui.NewSliceListModel[app.Found](nil)}
 }
 
 // moreRepo is the id of the last line of a search, the one that asks for the next page. It cannot
