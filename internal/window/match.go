@@ -5,6 +5,7 @@ package window
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/layout"
@@ -58,12 +59,12 @@ func (w *window) matchDialog() ui.View {
 		body = append(body, ui.Label("No repository there brings a folder called "+m.row.Repo+
 			". It may not be on GitHub, or the search did not reach it.").WrapMode(gui.WrapWordChar))
 	} else {
-		body = append(body, hint("Repositories that bring a folder called "+m.row.Repo+", the best fit first. Adding one replaces your folder with its version (you are asked first); the saved settings are kept."))
+		body = append(body, hint("Matched by the name of the folder only: ghwow cannot tell that a repository is the real source of your addon, so look at the owner first. Anyone can publish a repository with a folder of any name. Adding one replaces your folder with its version (you are asked first); the saved settings are kept."))
 		for _, f := range m.found {
 			f := f
 			body = append(body, ui.HBox(
 				ui.VBox(
-					ui.Label(fmt.Sprintf("%s  (%d stars)", f.Repo, f.Stars)),
+					ui.Label(fmt.Sprintf("%s  (%d stars, owner %s)", f.Repo, f.Stars, owner(f.Repo))),
 					ui.Label(f.Desc).Style(modern.MutedText).WrapMode(gui.WrapWordChar),
 				).Spacing(2).MainWeight(1),
 				ui.Button("Add").Enabled(!w.busy).OnClick(func() { w.matching = nil; w.addFound(f) }),
@@ -73,4 +74,10 @@ func (w *window) matchDialog() ui.View {
 	body = append(body, ui.HBox(ui.Button("Close").OnClick(w.closeMatch)).MainAlign(layout.MainEnd))
 	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).
 		CloseOnOutside(true).OnCloseRequest(w.closeMatch).Opened(true)
+}
+
+// owner is the user or organisation a repository (owner/name) belongs to.
+func owner(repo string) string {
+	o, _, _ := strings.Cut(repo, "/")
+	return o
 }

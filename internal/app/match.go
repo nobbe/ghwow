@@ -76,8 +76,10 @@ type scored struct {
 // matchScore says how well a repository fits a folder (0: not at all). The folder must be one the
 // repository brings: one of its addon folders, or for an addon in the root of the repository the
 // name of the repository itself. A release can have a layout of its own, so a repository that is
-// only named like the folder counts for less. The same author counts for more, an archived
-// repository for less.
+// only named like the folder counts for less. Only what the publisher cannot choose adds to it: the
+// owner of the repository being an author the addon names (+20), and the stars (up to +20); the
+// .toc of the repository is the publisher's own word and counts for nothing. An archived repository
+// counts for less. This ranks, it does not prove: any repository can bring a folder of any name.
 func matchScore(f Found, folder, author string) int {
 	score := 0
 	switch name := path.Base(f.Repo); {
@@ -90,14 +92,18 @@ func matchScore(f Found, folder, author string) int {
 	default:
 		return 0
 	}
-	if sameAuthor(author, f.Author) || sameAuthor(author, strings.SplitN(f.Repo, "/", 2)[0]) {
+	if namesAuthor(author, strings.SplitN(f.Repo, "/", 2)[0]) {
 		score += 20
 	}
+	score += min(f.Stars, maxStarsCounted) / (maxStarsCounted / 20)
 	if f.Archived {
 		score -= 10
 	}
 	return score
 }
+
+// maxStarsCounted is the stars that give the full bonus of 20: more does not count for more.
+const maxStarsCounted = 1000
 
 func hasFolder(subdirs []string, folder string) bool {
 	for _, d := range subdirs {
@@ -108,8 +114,17 @@ func hasFolder(subdirs []string, folder string) bool {
 	return false
 }
 
-// sameAuthor compares two names of an author, which may list several ("Foo, Bar").
-func sameAuthor(a, b string) bool {
-	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
-	return a != "" && b != "" && (a == b || strings.Contains(a, b) || strings.Contains(b, a))
+// namesAuthor says whether owner is one of the names in the author line of a .toc ("Foo, Bar &
+// Baz"). Whole names are compared: "Pat" is not "Patrick".
+func namesAuthor(author, owner string) bool {
+	owner = strings.TrimSpace(owner)
+	if owner == "" {
+		return false
+	}
+	for _, n := range strings.FieldsFunc(author, func(r rune) bool { return r == ',' || r == '&' || r == ';' || r == '/' }) {
+		if strings.EqualFold(strings.TrimSpace(n), owner) {
+			return true
+		}
+	}
+	return false
 }

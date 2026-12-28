@@ -26,14 +26,28 @@ func TestMatchScoreWantsTheFolderTheRepositoryBrings(t *testing.T) {
 		{"an addon in the root is named like the repository", found("o/BetterFishing", "", false), "betterfishing", "", 100},
 		{"only the name is alike, the layout is not known", found("o/BetterFishing", "", false, "Other"), "BetterFishing", "", 60},
 		{"a name alone proves nothing", found("o/Suite", "", false, "Core"), "DBM-PvP", "", 0},
-		{"the same author counts for more", found("o/BetterFishing", "Pat", false), "BetterFishing", "pat", 120},
-		{"an author among several", found("o/BetterFishing", "Pat", false), "BetterFishing", "Sam, Pat", 120},
-		{"the owner of the repository is the author", found("pat/BetterFishing", "", false), "BetterFishing", "Pat", 120},
-		{"another author does not count against it", found("o/BetterFishing", "Lee", false), "BetterFishing", "Pat", 100},
+		{"the owner is the author", found("pat/BetterFishing", "", false), "BetterFishing", "Pat", 120},
+		{"the owner is one of several authors", found("pat/BetterFishing", "", false), "BetterFishing", "Sam, Pat & Lee", 120},
+		{"a whole name, not a part of one", found("pat/BetterFishing", "", false), "BetterFishing", "Patrick", 100},
+		{"an owner that is not an author", found("lee/BetterFishing", "", false), "BetterFishing", "Pat", 100},
+		{"what the repository says about its author is only its own word", found("o/BetterFishing", "Pat", false), "BetterFishing", "Pat", 100},
+		{"no author, no owner to compare", found("/BetterFishing", "", false), "BetterFishing", "Pat", 100},
+		{"stars count, up to a limit", found("o/BetterFishing", "", false), "BetterFishing", "", 100},
 		{"archived counts for less", found("o/BetterFishing", "", true), "BetterFishing", "", 90},
 	} {
 		if got := matchScore(c.f, c.folder, c.author); got != c.want {
 			t.Errorf("%s: %d, wanted %d", c.name, got, c.want)
+		}
+	}
+	popular := found("o/BetterFishing", "", false)
+	popular.Stars = 1000
+	few := popular
+	few.Stars = 49
+	many := popular
+	many.Stars = 5000
+	for f, want := range map[*Found]int{&few: 100, &popular: 120, &many: 120} {
+		if got := matchScore(*f, "BetterFishing", ""); got != want {
+			t.Errorf("%d stars: %d, wanted %d", f.Stars, got, want)
 		}
 	}
 }
