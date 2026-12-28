@@ -100,7 +100,7 @@ func (s *Service) CheckSync(ctx context.Context) SyncCheck {
 		out.State, out.InstallURL = SyncNoRepo, github.AppInstallURL
 		out.CanCreate = ownedBy(repo, acct.Login)
 		out.NewRepoURL = newRepoURL(repo, out.CanCreate)
-		out.Message = "ghwow's GitHub App cannot see " + repo + ". If it exists, install the app on that repository (and only that one); if not, create it (private) and then install the app on it."
+		out.Message = "ghwow's GitHub App cannot see " + repo + ". If it exists, install the app on it: on GitHub's page choose \"Only select repositories\" and pick just that one (not \"All repositories\"). If it does not exist, create it (private) and then install the app on it."
 	case isStatus(err, http.StatusNotFound):
 		out.State = SyncNoRepo
 		out.CanCreate = ownedBy(repo, acct.Login)

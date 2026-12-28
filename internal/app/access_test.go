@@ -182,7 +182,7 @@ func TestAppLoginThatCannotSeeTheRepoMayInstallTheAppOrCreateTheRepo(t *testing.
 	s := syncService(t, "me/cfg", f)
 	s.Whence = func(context.Context) string { return string(github.FromLogin) }
 	c := s.CheckSync(context.Background())
-	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || !c.CanCreate || !strings.Contains(c.Message, "install the app") {
+	if c.State != SyncNoRepo || c.InstallURL != github.AppInstallURL || !c.CanCreate || !strings.Contains(c.Message, "Only select repositories") {
 		t.Fatalf("%+v", c)
 	}
 	if c.NewRepoURL != "https://github.com/new?visibility=private&name=cfg" {

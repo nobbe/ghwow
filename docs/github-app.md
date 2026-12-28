@@ -17,7 +17,7 @@ slip in its own app.
 
 The app asks for the least the sync needs: **Contents: read and write** and the metadata every app
 can read. A user token from the app only reaches the repositories the app is installed on, which is
-the point: install it on the sync repository alone, not on "all repositories".
+the point: install it on the sync repository alone: choose *Only select repositories*, because GitHub offers *All repositories* first.
 
 Then, by hand (the manifest cannot do these):
 
