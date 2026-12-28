@@ -27,8 +27,31 @@ var (
 	characterR = regexp.MustCompile(`^char/([^/\\\x00]+)/([^/\\\x00]+)/(` + svName + `)$`)
 )
 
-// ValidPath says whether a settings path is one that ghwow itself makes.
+// accountPrefix begins the path of a settings file of one account folder.
+func accountPrefix(name string) string { return "acct/" + name + "/" }
+
+var acctRe = regexp.MustCompile(`^acct/([^/\\\x00]+)/(.+)$`)
+
+// splitAccount takes the account folder's name off a settings path ("acct/NAME/account/X.lua").
+func splitAccount(p string) (name, rest string, ok bool) {
+	m := acctRe.FindStringSubmatch(p)
+	if m == nil || !validAccountName(m[1]) || !validPlain(m[2]) {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// ValidPath says whether a settings path is one that ghwow itself makes: the path of an account
+// folder's file, or (as older versions wrote them) the same without the account's name.
 func ValidPath(p string) bool {
+	if _, _, ok := splitAccount(p); ok {
+		return true
+	}
+	return validPlain(p)
+}
+
+// validPlain says whether a path is "account/NAME.lua" or "char/SERVER/CHARACTER/NAME.lua".
+func validPlain(p string) bool {
 	if accountRe.MatchString(p) {
 		return true
 	}

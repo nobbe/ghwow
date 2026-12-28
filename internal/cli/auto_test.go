@@ -86,10 +86,10 @@ func TestAConflictInSettingsIsAnnounced(t *testing.T) {
 	if got := read(t, b.svFile("Main.lua")); got != "from a\n" {
 		t.Fatalf("the newer one won: %q", got)
 	}
-	if len(shown) != 1 || !strings.Contains(shown[0], "Settings replaced by a newer copy from another machine: account/Main.lua") {
+	if len(shown) != 1 || !strings.Contains(shown[0], "Settings replaced by a newer copy from another machine: acct/ACCT/account/Main.lua") {
 		t.Fatalf("%v", shown)
 	}
-	kept, _ := filepath.Glob(filepath.Join(b.dir, "settings-backup", "*", "account_Main.lua"))
+	kept, _ := filepath.Glob(filepath.Join(b.dir, "settings-backup", "*", "*account_Main.lua"))
 	if len(kept) != 1 || read(t, kept[0]) != "from b\n" {
 		t.Fatalf("what was replaced is kept: %v", kept)
 	}
@@ -137,11 +137,11 @@ func TestPostexitTimesOutAndRespectsTheLock(t *testing.T) {
 }
 
 func TestSettingsErrorsInAHookAreReported(t *testing.T) {
-	a, _, _ := syncedPair(t)
-	acct := filepath.Join(a.forever, "..", "..", "WTF", "Account")
-	os.MkdirAll(filepath.Join(acct, "TWO"), 0o755)
+	a, _, remote := syncedPair(t)
+	os.WriteFile(a.svFile("Main.lua"), []byte("Main = {1}\n"), 0o644)
+	os.MkdirAll(filepath.Join(remote, "p1.forever.settings.json"), 0o755) // a bundle that cannot be read
 	a.must("postexit")
-	contains(t, read(t, filepath.Join(a.dir, "postexit.log")), "settings (forever): several account folders")
+	contains(t, read(t, filepath.Join(a.dir, "postexit.log")), "settings (forever): ")
 	os.WriteFile(a.app.Paths.State, []byte("{"), 0o644)
 	a.must("postexit")
 	a.must("prelaunch")

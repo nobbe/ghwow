@@ -232,13 +232,13 @@ func TestSettingsErrorsFailTheSync(t *testing.T) {
 	w := newWorld(t, onePrefixOneClient)
 	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
 	w.must("update")
-	acct := filepath.Join(w.forever, "..", "..", "WTF", "Account")
-	os.MkdirAll(filepath.Join(acct, "ONE"), 0o755)
-	os.MkdirAll(filepath.Join(acct, "TWO"), 0o755)
+	os.MkdirAll(filepath.Dir(w.svFile("x")), 0o755)
+	os.WriteFile(w.svFile("Main.lua"), []byte("Main = {1}\n"), 0o644)
+	os.MkdirAll(filepath.Join(w.dir, "remote", "p1.forever.settings.json"), 0o755) // a bundle that cannot be read
 	if code := w.run("sync"); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	contains(t, w.errW.String(), "settings (forever): several account folders")
+	contains(t, w.errW.String(), "settings (forever): ")
 	// a client whose state is unreadable
 	os.WriteFile(w.app.Paths.State, []byte("{"), 0o644)
 	if code := w.run("sync"); code != 1 {

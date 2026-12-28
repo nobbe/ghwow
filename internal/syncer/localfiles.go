@@ -16,40 +16,34 @@ type Spec struct {
 	Prefix, Flavor string
 	WTF            string   // the client's WTF folder
 	Folders        []string // the installed addon folders; each may have a <folder>.lua of settings
-	Account        string   // the account folder, "" for the only one
 }
 
 // ErrNoAccount says the client has not been logged in to yet, so there is nowhere to put settings.
 var ErrNoAccount = errors.New("no account folder yet; log in once with this client first")
 
-// account finds the account folder under WTF/Account.
-func (s Spec) account() (string, error) {
-	base := filepath.Join(s.WTF, "Account")
-	entries, err := os.ReadDir(base)
+// AccountFolders are the account folders of a client: the folders under its WTF/Account.
+func AccountFolders(wtf string) []string {
+	entries, err := os.ReadDir(filepath.Join(wtf, "Account"))
 	if err != nil {
-		return "", ErrNoAccount
+		return nil
 	}
 	var dirs []string
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != "SavedVariables" {
+		if e.IsDir() && validAccountName(e.Name()) {
 			dirs = append(dirs, e.Name())
 		}
 	}
-	switch {
-	case s.Account != "":
-		for _, d := range dirs {
-			if d == s.Account {
-				return filepath.Join(base, d), nil
-			}
-		}
-		return "", fmt.Errorf("no account folder %q under %s", s.Account, base)
-	case len(dirs) == 0:
-		return "", ErrNoAccount
-	case len(dirs) > 1:
-		return "", fmt.Errorf("several account folders (%s); choose one", strings.Join(dirs, ", "))
-	}
-	return filepath.Join(base, dirs[0]), nil
+	return dirs
 }
+
+// validAccountName says whether a name can be an account folder in a settings path: one name, not a
+// path, and not the folder the game keeps its shared settings in.
+func validAccountName(n string) bool {
+	return n != "" && n != "." && n != ".." && n != "SavedVariables" && !strings.ContainsAny(n, "/\\\x00")
+}
+
+// accountsDir is the folder that has the account folders.
+func (s Spec) accountsDir() string { return filepath.Join(s.WTF, "Account") }
 
 func (s Spec) wanted(name string) bool {
 	for _, f := range s.Folders {
@@ -82,11 +76,14 @@ func readSV(path, key string) (file, bool, error) {
 	return file{st.ModTime().Unix(), data}, true, nil
 }
 
-// collect reads the settings files of the spec's addons that exist here.
-func (s Spec) collect(acct string) (map[string]file, error) {
-	out := map[string]file{}
-	if err := s.collectIn(out, filepath.Join(acct, "SavedVariables"), "account/"); err != nil {
-		return nil, err
+// collect reads the settings files of the spec's addons that exist here, in one account folder.
+// Their paths begin with the name of the account (acct/NAME/), so that several accounts can be
+// synced side by side.
+func (s Spec) collect(name string, out map[string]file) error {
+	acct := filepath.Join(s.accountsDir(), name)
+	pre := accountPrefix(name)
+	if err := s.collectIn(out, filepath.Join(acct, "SavedVariables"), pre+"account/"); err != nil {
+		return err
 	}
 	servers, _ := os.ReadDir(acct)
 	for _, srv := range servers {
@@ -96,12 +93,12 @@ func (s Spec) collect(acct string) (map[string]file, error) {
 		chars, _ := os.ReadDir(filepath.Join(acct, srv.Name()))
 		for _, ch := range chars {
 			dir := filepath.Join(acct, srv.Name(), ch.Name(), "SavedVariables")
-			if err := s.collectIn(out, dir, "char/"+srv.Name()+"/"+ch.Name()+"/"); err != nil {
-				return nil, err
+			if err := s.collectIn(out, dir, pre+"char/"+srv.Name()+"/"+ch.Name()+"/"); err != nil {
+				return err
 			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // collectIn reads the settings files of the spec's addons from one SavedVariables folder.
@@ -118,10 +115,18 @@ func (s Spec) collectIn(out map[string]file, dir, keyPrefix string) error {
 	return nil
 }
 
-// destination is where a settings path goes under the account folder. ok is false when the file
-// has no place here: another addon than the installed ones, or a character that is not on this
-// machine.
-func (s Spec) destination(acct, p string) (string, bool) {
+// destination is where a settings path goes. ok is false when the file has no place here: another
+// addon than the installed ones, an account or a character that is not on this machine, or a path
+// that does not name an account.
+func (s Spec) destination(key string) (string, bool) {
+	name, p, ok := splitAccount(key)
+	if !ok {
+		return "", false
+	}
+	acct := filepath.Join(s.accountsDir(), name)
+	if st, err := os.Stat(acct); err != nil || !st.IsDir() {
+		return "", false
+	}
 	if m := accountRe.FindStringSubmatch(p); m != nil {
 		return filepath.Join(acct, "SavedVariables", m[1]), s.wanted(m[1])
 	}

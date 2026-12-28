@@ -98,6 +98,12 @@ ghwow sync setup --repo OWNER/NAME     # or --dir FOLDER
 ghwow sync
 ```
 
+Every account folder of a client (`WTF/Account/...`) is synced, side by side, and each goes to the
+account folder of the same name on your other computers (Blizzard names them alike on all of them).
+An account folder a computer does not have is skipped there. Settings that an older ghwow sent,
+without an account name, are taken to be those of the only account folder, if the computer has just one.
+Note that an older ghwow does not understand the new names: update ghwow on all your computers.
+
 Use a **private** repository. The addons' own settings hold account and character names and addon
 data, so ghwow only sends them to a repository that is private (and checks that it is). The
 settings dialog (the cog) tells you whether GitHub is set up well enough for this: that you are

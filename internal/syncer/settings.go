@@ -92,7 +92,7 @@ func bundleName(prefix, flavor string) string { return prefix + "." + flavor + "
 // Settings syncs the SavedVariables of the addons in spec.
 func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, opt SettingsOptions) (SettingsResult, error) {
 	res := SettingsResult{File: bundleName(spec.Prefix, spec.Flavor), Where: tr.Where()}
-	acct, local, err := spec.here()
+	accounts, local, err := spec.here()
 	if err != nil && !errors.Is(err, ErrNoAccount) {
 		return res, err
 	}
@@ -101,6 +101,7 @@ func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, 
 	if err != nil {
 		return res, err
 	}
+	normalize(remote, accounts)
 	baseKey := spec.Prefix + "/" + spec.Flavor
 	base, err := store.SettingsBase(baseKey)
 	if err != nil {
@@ -112,7 +113,7 @@ func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, 
 		return res, nil
 	}
 	if opt.Pull {
-		if err := pullIfAllowed(spec, acct, noAccount, remote, p, &res, opt); err != nil {
+		if err := pullIfAllowed(spec, noAccount, remote, p, &res, opt); err != nil {
 			return res, err
 		}
 	}
@@ -135,26 +136,56 @@ func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, 
 
 // pullIfAllowed writes the files that are to come here, unless there is no account folder to put
 // them in or the game is running; then it says why not.
-func pullIfAllowed(spec Spec, acct string, noAccount bool, remote map[string]file, p plan, res *SettingsResult, opt SettingsOptions) error {
+func pullIfAllowed(spec Spec, noAccount bool, remote map[string]file, p plan, res *SettingsResult, opt SettingsOptions) error {
 	switch {
 	case noAccount:
 		res.Skipped = ErrNoAccount.Error()
 	case opt.Running != nil && opt.Running():
 		res.Skipped = "WoW is running; settings are written the next time it is not"
 	default:
-		return pullFiles(spec, acct, remote, p, res, opt)
+		return pullFiles(spec, remote, p, res, opt)
 	}
 	return nil
 }
 
-// here finds the account folder and reads the settings in it; with no account folder there are none.
-func (s Spec) here() (acct string, local map[string]file, err error) {
-	acct, err = s.account()
-	if err != nil {
-		return "", map[string]file{}, err
+// here reads the settings of every account folder of the client; with no account folder there are
+// none. It also says which account folders there are.
+func (s Spec) here() (accounts []string, local map[string]file, err error) {
+	local = map[string]file{}
+	accounts = AccountFolders(s.WTF)
+	if len(accounts) == 0 {
+		return nil, local, ErrNoAccount
 	}
-	local, err = s.collect(acct)
-	return acct, local, err
+	for _, name := range accounts {
+		if err := s.collect(name, local); err != nil {
+			return accounts, nil, err
+		}
+	}
+	return accounts, local, nil
+}
+
+// normalize gives the paths that older versions made (without the name of the account) the name of
+// the account, when the client has just one account folder: that is the one they were made for. If
+// the account's own path is there already, the older one is only dropped. With several account
+// folders there is no telling which one an old path is for, so it is left alone (and not used).
+func normalize(remote map[string]file, accounts []string) {
+	if len(accounts) != 1 {
+		return
+	}
+	for k, f := range remote {
+		if !validPlain(k) {
+			continue
+		}
+		if named := accountPrefix(accounts[0]) + k; !hasKey(remote, named) {
+			remote[named] = f
+		}
+		delete(remote, k)
+	}
+}
+
+func hasKey(m map[string]file, k string) bool {
+	_, ok := m[k]
+	return ok
 }
 
 func fetchBundle(ctx context.Context, tr Transport, name string) (map[string]file, string, error) {
@@ -167,13 +198,13 @@ func fetchBundle(ctx context.Context, tr Transport, name string) (map[string]fil
 }
 
 // pullFiles writes the files that are to come here. What has no place here is skipped.
-func pullFiles(spec Spec, acct string, remote map[string]file, p plan, res *SettingsResult, opt SettingsOptions) error {
+func pullFiles(spec Spec, remote map[string]file, p plan, res *SettingsResult, opt SettingsOptions) error {
 	won := map[string]bool{}
 	for _, k := range p.remoteWon {
 		won[k] = true
 	}
 	for _, k := range p.pull {
-		dest, ok := spec.destination(acct, k)
+		dest, ok := spec.destination(k)
 		if !ok {
 			continue
 		}

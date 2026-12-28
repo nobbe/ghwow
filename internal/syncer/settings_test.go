@@ -70,7 +70,7 @@ func TestSettingsTravelBetweenMachines(t *testing.T) {
 	a.write("SavedVariables/Other.lua", "not ours", 1000) // not an installed addon
 	a.write("Srv/Char/SavedVariables/Gargul.lua", "G = {}\n", 1000)
 	r := a.sync(tr, nil)
-	if strings.Join(r.Pushed, ",") != "account/DBM.lua,char/Srv/Char/Gargul.lua" || len(r.Pulled) != 0 {
+	if strings.Join(r.Pushed, ",") != "acct/ACCT/account/DBM.lua,acct/ACCT/char/Srv/Char/Gargul.lua" || len(r.Pulled) != 0 {
 		t.Fatalf("%+v", r)
 	}
 	data, _, _, _ := tr.Get(context.Background(), "p.forever.settings.json")
@@ -83,7 +83,7 @@ func TestSettingsTravelBetweenMachines(t *testing.T) {
 	b.write("SavedVariables/Gargul.lua", "", 0) // account folder exists
 	os.Remove(filepath.Join(b.wtf, "Account", "ACCT", "SavedVariables", "Gargul.lua"))
 	r = b.sync(tr, nil)
-	if b.read("SavedVariables/DBM.lua") != "DBM = {1}\n" || strings.Join(r.Pulled, ",") != "account/DBM.lua" {
+	if b.read("SavedVariables/DBM.lua") != "DBM = {1}\n" || strings.Join(r.Pulled, ",") != "acct/ACCT/account/DBM.lua" {
 		t.Fatalf("%+v", r)
 	}
 	if b.read("Srv/Char/SavedVariables/Gargul.lua") != "<missing>" {
@@ -140,7 +140,7 @@ func TestBothEditedTheNewerWinsAndTheOlderIsKept(t *testing.T) {
 	if b.read("SavedVariables/DBM.lua") != "from a" || len(r.RemoteWon) != 1 || len(r.Pushed) != 0 {
 		t.Fatalf("%+v", r)
 	}
-	kept, err := os.ReadFile(filepath.Join(b.backup, "account_DBM.lua"))
+	kept, err := os.ReadFile(filepath.Join(b.backup, "acct_ACCT_account_DBM.lua"))
 	if err != nil || string(kept) != "from b" {
 		t.Fatalf("the replaced file is kept: %q %v", kept, err)
 	}
@@ -156,7 +156,7 @@ func TestBothEditedTheNewerWinsAndTheOlderIsKept(t *testing.T) {
 	if a.read("SavedVariables/DBM.lua") != "b again" || len(r.RemoteWon) != 1 {
 		t.Fatalf("a edited too, but earlier, so b's wins: %+v", r)
 	}
-	if kept, _ := os.ReadFile(filepath.Join(a.backup, "account_DBM.lua")); string(kept) != "a again" {
+	if kept, _ := os.ReadFile(filepath.Join(a.backup, "acct_ACCT_account_DBM.lua")); string(kept) != "a again" {
 		t.Fatalf("%q", kept)
 	}
 }
@@ -193,7 +193,7 @@ func TestFirstSyncWithDifferentFilesIsAConflictNotALoss(t *testing.T) {
 	if c.read("SavedVariables/DBM.lua") != "fresh install" || len(r.RemoteWon) != 1 {
 		t.Fatalf("%+v", r)
 	}
-	if kept, _ := os.ReadFile(filepath.Join(c.backup, "account_DBM.lua")); string(kept) != "defaults" {
+	if kept, _ := os.ReadFile(filepath.Join(c.backup, "acct_ACCT_account_DBM.lua")); string(kept) != "defaults" {
 		t.Fatalf("%q", kept)
 	}
 }
@@ -256,29 +256,76 @@ func TestNoAccountYet(t *testing.T) {
 	}
 }
 
-func TestAccountChoice(t *testing.T) {
+func TestAccountFoldersAreFoundAndNamed(t *testing.T) {
 	m := newMachine(t, "DBM")
 	base := filepath.Join(m.wtf, "Account")
 	os.MkdirAll(filepath.Join(base, "SavedVariables"), 0o755)
-	if _, err := m.spec.account(); err != ErrNoAccount {
+	if got := AccountFolders(m.wtf); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	if _, _, err := m.spec.here(); err != ErrNoAccount {
 		t.Fatalf("%v", err)
 	}
 	os.MkdirAll(filepath.Join(base, "ONE"), 0o755)
-	os.MkdirAll(filepath.Join(base, "TWO"), 0o755)
-	if _, err := m.spec.account(); err == nil || !strings.Contains(err.Error(), "several account folders (ONE, TWO)") {
-		t.Fatalf("%v", err)
+	os.MkdirAll(filepath.Join(base, "TWO#1"), 0o755)
+	if got := AccountFolders(m.wtf); strings.Join(got, ",") != "ONE,TWO#1" {
+		t.Fatalf("%v", got)
 	}
-	m.spec.Account = "TWO"
-	if got, err := m.spec.account(); err != nil || filepath.Base(got) != "TWO" {
-		t.Fatalf("%v %v", got, err)
+	for k, want := range map[string]bool{"acct/ONE/account/X.lua": true, "acct/T W/char/S/C/X.lua": true, "acct/../account/X.lua": false,
+		"acct/SavedVariables/account/X.lua": false, "acct/ONE/acct/TWO/account/X.lua": false, "acct/ONE/x": false, "acct//account/X.lua": false} {
+		if got := ValidPath(k); got != want {
+			t.Errorf("%q: %v", k, got)
+		}
 	}
-	m.spec.Account = "NONE"
-	if _, err := m.spec.account(); err == nil {
-		t.Fatal("no such account")
-	}
+}
+
+func TestSeveralAccountsAreSyncedSideBySide(t *testing.T) {
 	tr := &Dir{Path: t.TempDir()}
-	if _, err := Settings(context.Background(), tr, m.store, m.spec, SettingsOptions{Pull: true}); err == nil {
-		t.Fatal("an unusable account is an error, not a silent skip")
+	a := newMachine(t, "DBM")
+	for _, acct := range []string{"ONE", "TWO"} {
+		p := filepath.Join(a.wtf, "Account", acct, "SavedVariables", "DBM.lua")
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("DBM = {'"+acct+"'}\n"), 0o644)
+	}
+	r := a.sync(tr, nil)
+	if strings.Join(r.Pushed, ",") != "acct/ONE/account/DBM.lua,acct/TWO/account/DBM.lua" {
+		t.Fatalf("%+v", r)
+	}
+	// another computer has both accounts, and one that the first does not have
+	b := newMachine(t, "DBM")
+	for _, acct := range []string{"ONE", "TWO", "THREE"} {
+		os.MkdirAll(filepath.Join(b.wtf, "Account", acct, "SavedVariables"), 0o755)
+	}
+	r = b.sync(tr, nil)
+	read := func(acct string) string {
+		d, _ := os.ReadFile(filepath.Join(b.wtf, "Account", acct, "SavedVariables", "DBM.lua"))
+		return string(d)
+	}
+	if read("ONE") != "DBM = {'ONE'}\n" || read("TWO") != "DBM = {'TWO'}\n" || read("THREE") != "" || len(r.Pulled) != 2 {
+		t.Fatalf("%+v %q %q %q", r, read("ONE"), read("TWO"), read("THREE"))
+	}
+	// a computer with one account, named like one of them, takes that one's settings only
+	c := newMachine(t, "DBM")
+	os.MkdirAll(filepath.Join(c.wtf, "Account", "TWO", "SavedVariables"), 0o755)
+	if r := c.sync(tr, nil); len(r.Pulled) != 1 || r.Pulled[0] != "acct/TWO/account/DBM.lua" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestOldPathsWithoutAnAccountBelongToTheOnlyAccount(t *testing.T) {
+	remote := map[string]file{"account/DBM.lua": {1, []byte("old")}, "char/S/C/X.lua": {1, []byte("c")}, "acct/ONE/account/Own.lua": {2, []byte("own")},
+		"acct/ONE/account/DBM.lua": {3, []byte("new")}}
+	normalize(remote, []string{"TWO", "ONE"}) // several accounts: nobody knows whose they are
+	if len(remote) != 4 {
+		t.Fatalf("%v", remote)
+	}
+	normalize(remote, []string{"ONE"})
+	// the old one is dropped for the account's own copy, and the others are named for the account
+	if string(remote["acct/ONE/account/DBM.lua"].Data) != "new" || string(remote["acct/ONE/char/S/C/X.lua"].Data) != "c" || len(remote) != 3 {
+		t.Fatalf("%v", remote)
+	}
+	if _, ok := remote["account/DBM.lua"]; ok {
+		t.Error("the old path stays")
 	}
 }
 
@@ -350,7 +397,7 @@ func TestSettingsErrors(t *testing.T) {
 	os.Chmod(sv, 0o500)
 	defer os.Chmod(sv, 0o755)
 	if os.Geteuid() != 0 {
-		if _, err := Settings(context.Background(), shared, dst.store, dst.spec, SettingsOptions{Pull: true}); err == nil || !strings.Contains(err.Error(), "account/DBM.lua") {
+		if _, err := Settings(context.Background(), shared, dst.store, dst.spec, SettingsOptions{Pull: true}); err == nil || !strings.Contains(err.Error(), "acct/ACCT/account/DBM.lua") {
 			t.Fatalf("%v", err)
 		}
 	}
