@@ -25,9 +25,9 @@ var icons embed.FS
 // sizes are the PNG icons that are embedded, (the small ones are simplified so they stay readable).
 var sizes = []int{16, 32, 48, 128, 256, 512}
 
-// Logo is the small picture of the program (simplified, so that it stays clear at 40 px or so), for
+// Logo is the full picture of the program, for
 // the window's own header. It is a PNG.
-func Logo() []byte { return mustRead("icons/96.png") }
+func Logo() []byte { return mustRead("icons/256.png") }
 
 // Ensure installs the icon and the menu entry for the program at exe under dataHome (usually
 // ~/.local/share), and brings them up to date when the icon changed or the program moved. It only
