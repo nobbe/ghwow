@@ -45,7 +45,8 @@ if [[ "$everything" == 1 ]] || grep -qE '^(go\.mod|go\.sum|go\.work)$' "$changed
   go_pkgs="./..."
 else
   while read -r dir; do
-    [[ -d "$dir" ]] && go_pkgs="$go_pkgs ./$dir"
+    # A package that build tags leave empty here (cmd/ghwow-gui needs -tags gui) has nothing to test.
+    [[ -d "$dir" && "$(go list -e -f '{{len .GoFiles}}' "./$dir")" != 0 ]] && go_pkgs="$go_pkgs ./$dir"
   done < <(grep '\.go$' "$changed" | xargs -r -n1 dirname | sort -u)
 fi
 
@@ -56,6 +57,7 @@ fi
 
 test -z "$(gofmt -l .)" || { echo "gofmt needed on:"; gofmt -l .; exit 1; }
 go vet ./...
+go vet -tags gui ./cmd/ghwow-gui
 if [[ -n "$go_pkgs" ]]; then
   # shellcheck disable=SC2086
   go test -race $go_pkgs
