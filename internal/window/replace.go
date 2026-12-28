@@ -3,6 +3,8 @@
 package window
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/golang-gui/goui/gui"
@@ -53,4 +55,31 @@ func (w *window) replaceDialog() ui.View {
 	}
 	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).
 		CloseOnOutside(true).OnCloseRequest(w.closeReplace).Opened(true)
+}
+
+// guessButton is the button in the open line of an addon that is not from GitHub, when its .toc
+// points to a repository. It looks the repository up; adding it goes through the same questions as
+// any other add (if the folders are there already, the replace dialog asks).
+func (w *window) guessButton(r app.Row) ui.View {
+	if r.Guess == "" {
+		return nil
+	}
+	return ui.VBox(
+		ui.Label("Its .toc points to github.com/"+r.Guess).Style(modern.MutedText),
+		ui.HBox(ui.Button("Add "+r.Guess+" from GitHub ...").Enabled(!w.busy).OnClick(func() { w.addGuess(r) })),
+	).Spacing(4).CrossAlign(layout.CrossStart)
+}
+
+// addGuess looks the guessed repository up, and then adds it as a search result is added.
+func (w *window) addGuess(r app.Row) {
+	w.task("Looking up "+r.Guess, func(ctx context.Context, key string) (func(), string, bool, error) {
+		f, err := w.svc.Lookup(ctx, key, r.Guess)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if f.Installed {
+			return nil, "", false, fmt.Errorf("%s is on the list already", f.Repo)
+		}
+		return func() { w.addFound(f) }, "", false, nil
+	})
 }

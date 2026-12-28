@@ -27,7 +27,8 @@ trademark of Blizzard Entertainment.*
   Nextcloud keeps in step): the addon list, the program's settings, and, if you want, the addons' own
   settings (`SavedVariables`). That covers addons you installed by hand too: they are listed under
   *My addons* marked "not on GitHub" (ghwow never updates or removes them), and their settings follow
-  you to the clients that have them. If an addon you add would replace a folder ghwow did not install
+  you to the clients that have them. When the addon's own `.toc` points to a GitHub repository
+  (`X-Website` and the like), the open line offers *Add owner/repo from GitHub*. If an addon you add would replace a folder ghwow did not install
   (one you put there by hand, or another addon's), nothing is changed until you say so: the window asks,
   and `ghwow add` / `ghwow update` need `--overwrite`.
 - **Remove** an addon from the list and from the disk.

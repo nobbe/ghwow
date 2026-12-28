@@ -59,3 +59,34 @@ func TestSettingsNamesFollowTheToc(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestGuessRepo(t *testing.T) {
+	cases := []struct {
+		fields map[string]string
+		want   string
+	}{
+		{map[string]string{"x-website": "https://github.com/Zhorax/Gargul"}, "Zhorax/Gargul"},
+		{map[string]string{"x-website": "https://github.com/me/thing.git"}, "me/thing"},
+		{map[string]string{"x-website": "https://github.com/me/thing/issues"}, "me/thing"},
+		{map[string]string{"x-github": "me/thing"}, "me/thing"},
+		{map[string]string{"x-website": "me/thing"}, ""}, // bare owner/repo only counts in an X-GitHub field
+		{map[string]string{"x-website": "https://github.com/sponsors/me"}, ""},
+		{map[string]string{"x-website": "https://www.curseforge.com/wow/addons/thing"}, ""},
+		{map[string]string{"x-website": "https://curseforge.com/x", "url": "git@github.com:me/thing.git"}, "me/thing"},
+		{map[string]string{"x-website": "https://github.com/me/"}, ""},
+		{map[string]string{"title": "github.com/me/thing"}, ""}, // only the fields that name a home
+		{nil, ""},
+	}
+	for _, c := range cases {
+		if got := GuessRepo(c.fields); got != c.want {
+			t.Errorf("%v: got %q, want %q", c.fields, got, c.want)
+		}
+	}
+}
+
+func TestTocFieldsReadKeysWithAHyphen(t *testing.T) {
+	f := TocFields("## Title: Plain\n## Title-deDE: Schlicht\n## X-Website: https://github.com/me/thing\n")
+	if f["title"] != "Plain" || f["title-dede"] != "" || f["x-website"] != "https://github.com/me/thing" {
+		t.Errorf("%v", f)
+	}
+}

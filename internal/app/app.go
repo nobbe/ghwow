@@ -91,7 +91,8 @@ type Row struct {
 	Installed, Latest string // as shown: short commit ids, tags; "-" for not installed
 	Kind              Kind
 	Folders           []string
-	Local             bool // not from GitHub: Repo is the folder's name, which no repository has (they have an owner/)
+	Guess             string // a local addon: the GitHub repository its .toc points to, if any (a guess)
+	Local             bool   // not from GitHub: Repo is the folder's name, which no repository has (they have an owner/)
 	Err               string
 	Details                    // what the installed addon's own .toc says
 	Needs             []string // repos of the list that this addon cannot work without (see fillNeeds)
@@ -173,7 +174,7 @@ func localRows(addonsDir string, sess *install.Session) []Row {
 	var rows []Row
 	for _, f := range install.LocalFolders(addonsDir, managed) {
 		d := localDetails(addonsDir, []string{f})
-		rows = append(rows, Row{Repo: f, Mode: "local", Installed: d.Version, Kind: LocalOnly, Local: true, Folders: []string{f}, Details: d})
+		rows = append(rows, Row{Repo: f, Mode: "local", Installed: d.Version, Kind: LocalOnly, Local: true, Folders: []string{f}, Details: d, Guess: guessOf(addonsDir, f)})
 	}
 	return rows
 }

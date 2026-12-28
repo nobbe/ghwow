@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -144,7 +145,11 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err != nil {
 		return Result{}, err
 	}
-	if clash := s.conflicts(t.AddonsDir, entry.Repo, found); len(clash) > 0 && !t.allowed(clash) {
+	clash, err := s.conflicts(t.AddonsDir, entry.Repo, found)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(clash) > 0 && !t.allowed(clash) {
 		return Result{}, &ConflictError{Repo: entry.Repo, Folders: clash}
 	}
 	progress.Report(ctx, "Installing", 0, 0)
@@ -174,29 +179,31 @@ func (e *ConflictError) Error() string {
 // conflicts are the folders of found that exist in addonsDir without being the repo's own from an
 // earlier install (or that another addon claims as well), in name order. Names are compared without
 // regard to case: a disk that does not care about case would replace the folder all the same.
-func (s *Session) conflicts(addonsDir, repo string, found []Folder) []string {
+func (s *Session) conflicts(addonsDir, repo string, found []Folder) ([]string, error) {
 	cur, _ := s.Get(repo)
 	others := s.othersFolders(repo)
 	own := map[string]bool{}
 	for _, f := range cur.Folders {
-		if !others[f] {
-			own[f] = true
+		if !others[strings.ToLower(f)] {
+			own[strings.ToLower(f)] = true
 		}
 	}
 	there := map[string]bool{}
-	if entries, err := os.ReadDir(addonsDir); err == nil {
-		for _, e := range entries {
-			there[strings.ToLower(e.Name())] = true
-		}
+	entries, err := os.ReadDir(addonsDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err // not knowing what is there is not the same as nothing being there
+	}
+	for _, e := range entries {
+		there[strings.ToLower(e.Name())] = true
 	}
 	var out []string
 	for _, f := range found {
-		if !own[f.Name] && there[strings.ToLower(f.Name)] {
+		if l := strings.ToLower(f.Name); !own[l] && there[l] {
 			out = append(out, f.Name)
 		}
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
 }
 
 // allowed says whether every one of the clashing folders may be replaced: all of them if Overwrite,
@@ -308,7 +315,7 @@ func (s *Session) removeLeftovers(addonsDir, repo string, keep []string) error {
 	others := s.othersFolders(repo)
 	for _, old := range cur.Folders {
 		p := filepath.Join(addonsDir, old)
-		if kept[old] || others[old] || !safeFolder.MatchString(old) {
+		if kept[old] || others[strings.ToLower(old)] || !safeFolder.MatchString(old) {
 			continue
 		}
 		if st, err := os.Lstat(p); err == nil && st.IsDir() {

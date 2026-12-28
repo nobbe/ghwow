@@ -35,13 +35,13 @@ func TocInterfaces(text string) map[int]bool {
 }
 
 var (
-	tocField   = regexp.MustCompile(`^##\s*([A-Za-z][\w]*)\s*:\s*(.*)$`)
+	tocField   = regexp.MustCompile(`^##\s*([Xx]-[\w-]+|[A-Za-z]\w*)\s*:\s*(.*)$`)
 	gameCode   = regexp.MustCompile(`\|c[0-9a-fA-F]{8}|\|r|\|T[^|]*\|t|\|A[^|]*\|a|\|H[^|]*\|h|\|K[^|]*\|k`)
 	maxTocText = 600 // runes kept of one field
 )
 
 // TocFields returns the "## Key: value" lines of a .toc file, by lower case key (the first line of a
-// key counts; keys with a language, such as Title-deDE, are left out). The values are cleaned for
+// key counts; keys with a language, such as Title-deDE, are left out, but the addon author's own X-keys are kept). The values are cleaned for
 // showing: the game's colour codes and textures are removed, and so is anything that is not
 // printable, since the text can come from a repository nobody has vetted.
 func TocFields(text string) map[string]string {
@@ -147,4 +147,38 @@ func hasToc(folder string) bool {
 		}
 	}
 	return false
+}
+
+// githubURL finds owner/repo in a link to GitHub.
+var githubURL = regexp.MustCompile(`(?i)github\.com[/:]([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})`)
+
+// bareRepo is a field that is just owner/repo.
+var bareRepo = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})$`)
+
+// notRepos are the first parts of GitHub links that are not a user's repository.
+var notRepos = map[string]bool{"sponsors": true, "orgs": true, "topics": true, "marketplace": true, "apps": true,
+	"features": true, "settings": true, "login": true, "collections": true, "about": true, "users": true}
+
+// GuessRepo is the GitHub repository that a .toc's own fields point to (X-Website, X-GitHub and the
+// like), as owner/repo; "" if none does. It is only a guess: the author may link somewhere else, so
+// the repository has to be looked at before anything is installed from it.
+func GuessRepo(fields map[string]string) string {
+	for _, key := range []string{"x-github", "x-github-repo", "x-repository", "x-source", "x-website", "website", "x-url", "url", "x-homepage", "x-sourcecode", "x-curse-source"} {
+		v := strings.TrimSpace(fields[key])
+		if v == "" {
+			continue
+		}
+		m := githubURL.FindStringSubmatch(v)
+		if m == nil && strings.HasPrefix(key, "x-github") {
+			m = bareRepo.FindStringSubmatch(v)
+		}
+		if m == nil || notRepos[strings.ToLower(m[1])] {
+			continue
+		}
+		repo := strings.TrimRight(strings.TrimSuffix(m[2], ".git"), ".")
+		if repo != "" {
+			return m[1] + "/" + repo
+		}
+	}
+	return ""
 }

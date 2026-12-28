@@ -362,3 +362,13 @@ func TestAConflictIsNotAnsweredByAYesToOtherFoldersOrCase(t *testing.T) {
 		t.Fatalf("shared ownership: %v", err)
 	}
 }
+
+func TestAnAddonsFolderThatCannotBeReadStopsTheInstall(t *testing.T) {
+	f := mainFake()
+	f.tarballs["o/r"] = tarGz(t, entry{Name: "o-r-c51fa88/"}, entry{Name: "o-r-c51fa88/Good/Good.toc", Body: "## Interface: 16001\n"})
+	e := newEnv(t, f)
+	os.WriteFile(e.target.AddonsDir, []byte("a file where the folder should be"), 0o644) // ReadDir: not a directory
+	if _, err := e.install(config.Addon{Repo: "o/r", Mode: "main"}, false); err == nil {
+		t.Fatal("what is there is not known, so nothing may be replaced")
+	}
+}

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"strings"
 	"sync"
 
 	"ghwow/internal/state"
@@ -67,7 +68,7 @@ func (s *Session) othersFolders(repo string) map[string]bool {
 			continue
 		}
 		for _, f := range e.Folders {
-			out[f] = true
+			out[strings.ToLower(f)] = true // lower case: the disk may not tell Lib from lib
 		}
 	}
 	return out

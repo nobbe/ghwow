@@ -156,6 +156,46 @@ func (s *Service) AddFound(ctx context.Context, key string, info search.Info, ap
 	return config.Save(s.Paths.Config, root)
 }
 
+// Lookup looks into one repository for a client, as a search result would, to add it. It is an
+// error if the repository is not there or has nothing for the client.
+func (s *Service) Lookup(ctx context.Context, key, repo string) (Found, error) {
+	if s.Finder == nil {
+		return Found{}, errNoFinder
+	}
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return Found{}, err
+	}
+	ref, err := s.clientRef(root, key)
+	if err != nil {
+		return Found{}, err
+	}
+	v := client.Resolve(ref)
+	if v.Err != nil {
+		return Found{}, v.Err
+	}
+	r, err := s.Finder.GetRepo(ctx, repo)
+	if err != nil {
+		return Found{}, fmt.Errorf("%s: %w", repo, err)
+	}
+	sr := &search.Searcher{Src: s.Finder}
+	if s.Paths.Cache != "" {
+		sr.Cache = &cache.Store{Dir: s.Paths.Cache}
+	}
+	info := sr.Inspect(ctx, search.Hit{Repo: r}, search.Query{Flavor: v.Flavor, Interface: v.Interface})
+	switch {
+	case info.Error != "":
+		return Found{}, fmt.Errorf("%s: %s", repo, info.Error)
+	case !info.Compat:
+		return Found{}, fmt.Errorf("%s has no addon for this client (%s)", repo, v.Flavor)
+	}
+	f := Found{Info: info, Starred: s.starredSet(ctx)[strings.ToLower(info.Repo)]}
+	for _, a := range ref.Prefix.Addons {
+		f.Installed = f.Installed || strings.EqualFold(a.Repo, info.Repo)
+	}
+	return f, nil
+}
+
 // ConflictError says an install would replace folders that ghwow did not put there.
 type ConflictError = install.ConflictError
 

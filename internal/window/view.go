@@ -486,6 +486,7 @@ func (w *window) rowEntry(r app.Row) entry {
 	e.needs = strings.Join(needs, ", ")
 	if r.Local {
 		e.extra = append(e.extra, "Not from GitHub, so ghwow cannot update or remove it. Its settings are still kept in step between your clients that have it.")
+		e.action = w.guessButton(r)
 	} else {
 		e.action = w.removeButton(r)
 	}

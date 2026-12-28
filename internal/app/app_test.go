@@ -763,3 +763,69 @@ func TestUpdateReportsAFolderItWouldHaveToTakeFromSomeoneElse(t *testing.T) {
 		t.Fatalf("%+v %v", rep, err)
 	}
 }
+
+func TestLocalRowsSayWhereTheTocPointsAndLookupChecksIt(t *testing.T) {
+	e := newEnv(t)
+	add := filepath.Join(e.dir, "f")
+	os.MkdirAll(filepath.Join(add, "Hand"), 0o755)
+	os.WriteFile(filepath.Join(add, "Hand", "Hand.toc"), []byte("## Title: Hand\n## X-Website: https://github.com/o/new\n"), 0o644)
+	os.MkdirAll(filepath.Join(add, "Plain"), 0o755)
+	os.WriteFile(filepath.Join(add, "Plain", "Plain.toc"), []byte("## Title: Plain\n"), 0o644)
+	rows, err := e.s.Rows("p/forever")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guess := map[string]string{}
+	for _, r := range rows {
+		if r.Local {
+			guess[r.Repo] = r.Guess
+		}
+	}
+	if guess["Hand"] != "o/new" || guess["Plain"] != "" || len(guess) != 2 {
+		t.Fatalf("%v", guess)
+	}
+
+	ctx := context.Background()
+	if _, err := e.s.Lookup(ctx, "p/forever", "o/new"); err == nil {
+		t.Fatal("no search in this program")
+	}
+	fd := e.finding()
+	_ = fd
+	e.s.Finder = &finder{stars: map[string]int{"o/new": 40, "o/old": 1, "o/a": 9}}
+	f, err := e.s.Lookup(ctx, "p/forever", "o/new")
+	if err != nil || f.Repo != "o/new" || f.Stars != 40 || !f.Starred || f.Installed || !f.Compat {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if f, err := e.s.Lookup(ctx, "p/forever", "o/a"); err != nil || !f.Installed {
+		t.Fatalf("already on the list: %+v %v", f, err)
+	}
+	if _, err := e.s.Lookup(ctx, "p/forever", "o/nowhere"); err == nil || !strings.Contains(err.Error(), "o/nowhere") {
+		t.Fatalf("not there: %v", err)
+	}
+	if _, err := e.s.Lookup(ctx, "p/forever", "o/old"); err == nil || !strings.Contains(err.Error(), "no addon for this client") {
+		t.Fatalf("nothing for the client: %v", err)
+	}
+	if _, err := e.s.Lookup(ctx, "p/nope", "o/new"); err == nil {
+		t.Fatal("unknown client")
+	}
+	if _, err := e.s.Lookup(ctx, "p/broken", "o/new"); err == nil {
+		t.Fatal("a client that cannot be used")
+	}
+	e.s.Paths.Config += ".none"
+	if _, err := e.s.Lookup(ctx, "p/forever", "o/new"); err == nil {
+		t.Fatal("no config")
+	}
+}
+
+func TestGuessOfWithoutAReadableToc(t *testing.T) {
+	dir := t.TempDir()
+	if guessOf(dir, "Nope") != "" {
+		t.Error("no folder")
+	}
+	os.MkdirAll(filepath.Join(dir, "Locked"), 0o755)
+	toc := filepath.Join(dir, "Locked", "Locked.toc")
+	os.WriteFile(toc, []byte("## X-Website: https://github.com/o/x\n"), 0o000)
+	if os.Geteuid() != 0 && guessOf(dir, "Locked") != "" {
+		t.Error("a .toc that cannot be read points nowhere")
+	}
+}

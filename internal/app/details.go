@@ -53,6 +53,19 @@ func localDetails(addonsDir string, folders []string) Details {
 	return Details{}
 }
 
+// guessOf is the GitHub repository that the .toc of an addon folder points to ("" if none).
+func guessOf(addonsDir, folder string) string {
+	toc := tocOf(filepath.Join(addonsDir, folder), folder)
+	if toc == "" {
+		return ""
+	}
+	data, err := icon.ReadLocal(toc)
+	if err != nil {
+		return ""
+	}
+	return install.GuessRepo(install.TocFields(string(data)))
+}
+
 // localIcon is the small picture of an IconTexture inside the AddOns folder; nil if there is none.
 func localIcon(addonsDir, texture string) []byte {
 	p := icon.FindLocal(addonsDir, texture)
