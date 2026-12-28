@@ -140,11 +140,11 @@ func (w *window) foundMessage() string {
 
 // addFound installs a result and puts it on the list. If it would replace folders that ghwow did
 // not put there, nothing is done until the replace dialog has been answered.
-func (w *window) addFound(f app.Found) { w.addFoundAs(f, false) }
+func (w *window) addFound(f app.Found) { w.addFoundAs(f, nil) }
 
-func (w *window) addFoundAs(f app.Found, overwrite bool) {
+func (w *window) addFoundAs(f app.Found, approved []string) {
 	w.task("Installing "+f.Name(), func(ctx context.Context, key string) (func(), string, bool, error) {
-		if err := w.svc.AddFound(ctx, key, f.Info, overwrite); err != nil {
+		if err := w.svc.AddFound(ctx, key, f.Info, approved); err != nil {
 			var ce *app.ConflictError
 			if errors.As(err, &ce) {
 				return func() { w.replacing = &replacing{found: f, folders: ce.Folders}; w.app.RequestUpdate() }, "", false, nil

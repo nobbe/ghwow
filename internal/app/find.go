@@ -118,7 +118,7 @@ func (s *Service) starredSet(ctx context.Context) map[string]bool {
 }
 
 // AddFound installs what a search found in a client and puts it on the prefix's list.
-func (s *Service) AddFound(ctx context.Context, key string, info search.Info, overwrite bool) error {
+func (s *Service) AddFound(ctx context.Context, key string, info search.Info, approved []string) error {
 	unlock, err := lock.Take(ctx, filepath.Dir(s.Paths.State), updateWait)
 	if err != nil {
 		return err
@@ -149,7 +149,7 @@ func (s *Service) AddFound(ctx context.Context, key string, info search.Info, ov
 	if err != nil {
 		return err
 	}
-	if _, err := install.New(s.Source).Install(ctx, sess, entry, install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor, Overwrite: overwrite}, false); err != nil {
+	if _, err := install.New(s.Source).Install(ctx, sess, entry, install.Target{AddonsDir: v.AddonsDir, Interface: v.Interface, Flavor: v.Flavor, Approved: approved}, false); err != nil {
 		return err
 	}
 	ref.Prefix.Addons = append(ref.Prefix.Addons, entry)

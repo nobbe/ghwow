@@ -30,7 +30,7 @@ func (w *window) replace() {
 	r := w.replacing
 	w.replacing = nil
 	if r != nil {
-		w.addFoundAs(r.found, true)
+		w.addFoundAs(r.found, r.folders) // only the folders the dialog showed
 	}
 }
 

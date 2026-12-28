@@ -332,3 +332,33 @@ func TestInstallWontReplaceAFolderThatIsNotItsOwnUnlessToldTo(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestAConflictIsNotAnsweredByAYesToOtherFoldersOrCase(t *testing.T) {
+	f := mainFake()
+	f.tarballs["o/r"] = tarGz(t,
+		entry{Name: "o-r-c51fa88/"},
+		entry{Name: "o-r-c51fa88/Good/Good.toc", Body: "## Interface: 16001\n"},
+	)
+	e := newEnv(t, f)
+	os.MkdirAll(filepath.Join(e.target.AddonsDir, "GOOD"), 0o755) // only the case differs
+	entry := config.Addon{Repo: "o/r", Mode: "main"}
+	var ce *ConflictError
+	if _, err := e.install(entry, false); !errors.As(err, &ce) {
+		t.Fatalf("a folder that differs by case clashes: %v", err)
+	}
+	e.target.Approved = []string{"Lib"} // a yes to something else
+	if _, err := e.install(entry, false); !errors.As(err, &ce) {
+		t.Fatalf("%v", err)
+	}
+	e.target.Approved = []string{"Good"}
+	if _, err := e.install(entry, false); err != nil {
+		t.Fatal(err)
+	}
+
+	// a folder that the record gives to two addons is not the first one's own to replace
+	e.sess.put("o/other", state.Entry{Version: "x", Folders: []string{"Good"}})
+	e.target.Approved = nil
+	if _, err := e.install(entry, true); !errors.As(err, &ce) {
+		t.Fatalf("shared ownership: %v", err)
+	}
+}

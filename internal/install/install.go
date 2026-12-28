@@ -40,6 +40,9 @@ type Target struct {
 	// Overwrite lets the install replace folders that are in the AddOns folder already without
 	// being this addon's own: put there by hand, or by another addon. Without it that is an error.
 	Overwrite bool
+	// Approved are the folders a person has been shown and said may be replaced; a clash with any
+	// other folder is an error still (what is there may have changed since they were asked).
+	Approved []string
 }
 
 // Options are what a person can ask of an install.
@@ -141,7 +144,7 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err != nil {
 		return Result{}, err
 	}
-	if clash := s.conflicts(t.AddonsDir, entry.Repo, found); len(clash) > 0 && !t.Overwrite {
+	if clash := s.conflicts(t.AddonsDir, entry.Repo, found); len(clash) > 0 && !t.allowed(clash) {
 		return Result{}, &ConflictError{Repo: entry.Repo, Folders: clash}
 	}
 	progress.Report(ctx, "Installing", 0, 0)
@@ -169,24 +172,49 @@ func (e *ConflictError) Error() string {
 }
 
 // conflicts are the folders of found that exist in addonsDir without being the repo's own from an
-// earlier install, in name order.
+// earlier install (or that another addon claims as well), in name order. Names are compared without
+// regard to case: a disk that does not care about case would replace the folder all the same.
 func (s *Session) conflicts(addonsDir, repo string, found []Folder) []string {
 	cur, _ := s.Get(repo)
+	others := s.othersFolders(repo)
 	own := map[string]bool{}
 	for _, f := range cur.Folders {
-		own[f] = true
+		if !others[f] {
+			own[f] = true
+		}
+	}
+	there := map[string]bool{}
+	if entries, err := os.ReadDir(addonsDir); err == nil {
+		for _, e := range entries {
+			there[strings.ToLower(e.Name())] = true
+		}
 	}
 	var out []string
 	for _, f := range found {
-		if own[f.Name] {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(addonsDir, f.Name)); err == nil {
+		if !own[f.Name] && there[strings.ToLower(f.Name)] {
 			out = append(out, f.Name)
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// allowed says whether every one of the clashing folders may be replaced: all of them if Overwrite,
+// else only those that a person was shown and said yes to.
+func (t Target) allowed(clash []string) bool {
+	if t.Overwrite {
+		return true
+	}
+	ok := map[string]bool{}
+	for _, f := range t.Approved {
+		ok[f] = true
+	}
+	for _, c := range clash {
+		if !ok[c] {
+			return false
+		}
+	}
+	return true
 }
 
 // stage downloads the newest version into tmp and picks the addon folders to install. If none of

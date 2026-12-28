@@ -403,7 +403,7 @@ func TestAddFoundInstallsAndPutsItOnTheList(t *testing.T) {
 	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
 	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
 	found, _, _ := e.find("p/forever", "x", false)
-	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, false); err != nil {
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(e.dir, "f", "New")); err != nil {
@@ -413,7 +413,7 @@ func TestAddFoundInstallsAndPutsItOnTheList(t *testing.T) {
 	if !hasAddon(root.Prefixes[0].Addons, "o/new") {
 		t.Fatal("it is on the list")
 	}
-	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, false); err == nil || !strings.Contains(err.Error(), "already") {
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, nil); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Fatalf("twice: %v", err)
 	}
 	e.f.fail["o/gone"] = errors.New("gone")
@@ -421,12 +421,12 @@ func TestAddFoundInstallsAndPutsItOnTheList(t *testing.T) {
 		key  string
 		info search.Info
 	}{{"p/nope", found[0].Info}, {"p/broken", found[0].Info}, {"p/forever", search.Info{Repo: "bad", Mode: "main"}}, {"p/forever", search.Info{Repo: "o/gone", Mode: "main", Branch: "main"}}} {
-		if err := e.s.AddFound(context.Background(), tc.key, tc.info, false); err == nil {
+		if err := e.s.AddFound(context.Background(), tc.key, tc.info, nil); err == nil {
 			t.Fatalf("%+v", tc)
 		}
 	}
 	e.s.Paths.Config += ".missing"
-	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, false); err == nil {
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, nil); err == nil {
 		t.Fatal("no config")
 	}
 }
@@ -649,7 +649,7 @@ func TestAnAddedAddonIsInTheRowsAtOnceAndLast(t *testing.T) {
 	e.f.sha["o/new"] = "cccccccccccccccccccccccccccccccccccccccc"
 	e.f.tarballs = map[string][]byte{"o/new": tarOf(t, map[string]string{"New/New.toc": "## Interface: 16001\n"})}
 	found, _, _ := e.find("p/forever", "x", false)
-	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, false); err != nil {
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, nil); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := e.s.Rows("p/forever")
@@ -732,7 +732,7 @@ func TestAddFoundAsksBeforeReplacingAFolderThatIsNotGhwows(t *testing.T) {
 	os.MkdirAll(hand, 0o755)
 	os.WriteFile(filepath.Join(hand, "mine.lua"), []byte("mine"), 0o644)
 
-	err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, false)
+	err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, nil)
 	var ce *ConflictError
 	if !errors.As(err, &ce) || len(ce.Folders) != 1 || ce.Folders[0] != "New" {
 		t.Fatalf("%v", err)
@@ -744,7 +744,10 @@ func TestAddFoundAsksBeforeReplacingAFolderThatIsNotGhwows(t *testing.T) {
 	if hasAddon(root.Prefixes[0].Addons, "o/new") {
 		t.Fatal("not on the list when it was not installed")
 	}
-	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, true); err != nil {
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, []string{"Other"}); err == nil {
+		t.Fatal("a yes to other folders is not a yes to this one")
+	}
+	if err := e.s.AddFound(context.Background(), "p/forever", found[0].Info, []string{"New"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(hand, "mine.lua")); err == nil {
