@@ -22,11 +22,12 @@ type Spec struct {
 // ErrNoAccount says the client has not been logged in to yet, so there is nowhere to put settings.
 var ErrNoAccount = errors.New("no account folder yet; log in once with this client first")
 
-// AccountFolders are the account folders of a client: the folders under its WTF/Account.
-func AccountFolders(wtf string) []string {
-	entries, err := os.ReadDir(filepath.Join(wtf, "Account"))
+// account finds the account folder under WTF/Account.
+func (s Spec) account() (string, error) {
+	base := filepath.Join(s.WTF, "Account")
+	entries, err := os.ReadDir(base)
 	if err != nil {
-		return nil
+		return "", ErrNoAccount
 	}
 	var dirs []string
 	for _, e := range entries {
@@ -34,16 +35,6 @@ func AccountFolders(wtf string) []string {
 			dirs = append(dirs, e.Name())
 		}
 	}
-	return dirs
-}
-
-// account finds the account folder under WTF/Account.
-func (s Spec) account() (string, error) {
-	base := filepath.Join(s.WTF, "Account")
-	if _, err := os.ReadDir(base); err != nil {
-		return "", ErrNoAccount
-	}
-	dirs := AccountFolders(s.WTF)
 	switch {
 	case s.Account != "":
 		for _, d := range dirs {
@@ -55,7 +46,7 @@ func (s Spec) account() (string, error) {
 	case len(dirs) == 0:
 		return "", ErrNoAccount
 	case len(dirs) > 1:
-		return "", fmt.Errorf("several account folders (%s); choose one in the settings of the window, or with account = \"NAME\" for the client in the config", strings.Join(dirs, ", "))
+		return "", fmt.Errorf("several account folders (%s); choose one", strings.Join(dirs, ", "))
 	}
 	return filepath.Join(base, dirs[0]), nil
 }

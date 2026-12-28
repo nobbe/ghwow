@@ -31,7 +31,6 @@ func (w *window) openSettings() {
 		w.settingsErr = err.Error()
 	}
 	w.settingsOpen = true
-	w.accountDD = map[string]*gui.SliceListModel[wui.DropDownItem]{} // the folders may have changed
 	w.gh = ghState{}
 	switch {
 	case err == nil && st.Sync != "":
@@ -79,7 +78,6 @@ func (w *window) settingsDialog() ui.View {
 	// The sync comes first: it is the one thing that needs doing, the rest are switches.
 	body := []ui.View{ui.Label("Settings")}
 	body = append(body, w.syncSection(st)...)
-	body = append(body, w.accountViews(st)...)
 	body = append(body,
 		wui.Switch("Update addons automatically").Checked(st.AutoUpdate).OnChange(func(on bool) {
 			w.change(func() error { return w.svc.SetAutoUpdate(on) }, func() { w.settings.AutoUpdate = on; w.autoUpdate = on })
@@ -127,68 +125,4 @@ func (w *window) syncSection(st app.Settings) []ui.View {
 		hint("The saved settings of your addons (SavedVariables) go to " + st.Sync + " with the addon list. Off: only the list is synced."),
 	}
 	return append(out, w.githubStatus()...)
-}
-
-// accountViews is the choice of account folder, for each client that has several: the sync of the
-// addons' settings cannot tell which one is meant. It is a drop-down, which shows its own choice.
-func (w *window) accountViews(st app.Settings) []ui.View {
-	var out []ui.View
-	for _, a := range st.Accounts {
-		a := a
-		m := w.accountModel(a)
-		sel := -1
-		for i, f := range a.Folders {
-			if f == a.Chosen {
-				sel = i
-			}
-		}
-		out = append(out,
-			ui.Label("Account for the settings of "+a.Client),
-			hint("This client has several account folders. The settings of your addons are synced for the one you choose here."),
-			wui.DropDown(m).Selected(sel).Placeholder("Choose an account folder").MinWidth(260).OnSelected(func(i int) {
-				if i < 0 || i >= len(a.Folders) || a.Folders[i] == a.Chosen {
-					return
-				}
-				f := a.Folders[i]
-				w.change(func() error { return w.svc.SetAccount(a.Client, f) }, func() { w.useAccount(a.Client, f) })
-			}),
-			ui.Label(inUse(a)).Style(modern.MutedText),
-		)
-	}
-	return out
-}
-
-// accountModel is the list of account folders of a client for its drop-down, kept between the
-// times the dialog is drawn.
-func (w *window) accountModel(a app.AccountChoice) *gui.SliceListModel[wui.DropDownItem] {
-	if m, ok := w.accountDD[a.Client]; ok {
-		return m
-	}
-	items := make([]wui.DropDownItem, len(a.Folders))
-	for i, f := range a.Folders {
-		items[i] = wui.DropDownItem{Text: f}
-	}
-	m := gui.NewSliceListModel[wui.DropDownItem](items)
-	w.accountDD[a.Client] = m
-	return m
-}
-
-// inUse says which account folder the sync takes the settings from.
-func inUse(a app.AccountChoice) string {
-	if a.Chosen == "" {
-		return "None chosen yet: the settings of this client are not synced."
-	}
-	return "In use: " + a.Chosen
-}
-
-// useAccount takes the saved choice into the dialog: a new slice, so that the view sees a change.
-func (w *window) useAccount(client, folder string) {
-	next := make([]app.AccountChoice, len(w.settings.Accounts))
-	copy(next, w.settings.Accounts)
-	for i := range next {
-		if next[i].Client == client {
-			next[i].Chosen = folder
-		}
-	}
-	w.settings.Accounts = next
 }

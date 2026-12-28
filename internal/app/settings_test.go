@@ -2,7 +2,6 @@ package app
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -99,37 +98,5 @@ func TestUpdateOnLaunchIsOnUnlessTurnedOff(t *testing.T) {
 	e.s.SetUpdateOnLaunch(true)
 	if st, _ := e.s.Settings(); !st.UpdateOnLaunch {
 		t.Fatal("on again")
-	}
-}
-
-func TestAccountsAreChosenForAClientWithSeveral(t *testing.T) {
-	e := newEnv(t)
-	wtf := filepath.Join(wtfOf(filepath.Join(e.dir, "f")), "Account")
-	for _, d := range []string{"101#1", "MYREF", "SavedVariables"} {
-		os.MkdirAll(filepath.Join(wtf, d), 0o755)
-	}
-	st, err := e.s.Settings()
-	// the two clients of the test share one folder tree, so both have the choice
-	if err != nil || len(st.Accounts) != 2 || st.Accounts[0].Client != "p/forever" || len(st.Accounts[0].Folders) != 2 || st.Accounts[0].Chosen != "" {
-		t.Fatalf("%+v %v", st.Accounts, err)
-	}
-	if err := e.s.SetAccount("p/forever", "MYREF"); err != nil {
-		t.Fatal(err)
-	}
-	if st, _ := e.s.Settings(); st.Accounts[0].Chosen != "MYREF" || st.Accounts[1].Chosen != "" {
-		t.Fatalf("%+v", st.Accounts)
-	}
-	for _, bad := range []string{"", "nope", "../x", "SavedVariables"} {
-		if err := e.s.SetAccount("p/forever", bad); err == nil {
-			t.Errorf("%q was taken", bad)
-		}
-	}
-	if err := e.s.SetAccount("p/none", "MYREF"); err == nil {
-		t.Error("no such client")
-	}
-	// one account folder: nothing to choose
-	os.RemoveAll(filepath.Join(wtf, "MYREF"))
-	if st, _ := e.s.Settings(); len(st.Accounts) != 0 {
-		t.Errorf("%+v", st.Accounts)
 	}
 }

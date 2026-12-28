@@ -305,25 +305,3 @@ func TestAddClient(t *testing.T) {
 		t.Errorf("a new prefix: %v", err)
 	}
 }
-
-func TestAccountOfAClientIsKeptAndChecked(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "addons.toml")
-	text := "[[prefix]]\nname = \"p\"\n\n[[prefix.client]]\nname = \"retail\"\naddons_dir = \"/g/_retail_/Interface/AddOns\"\naccount = \"101#1\"\n"
-	os.WriteFile(path, []byte(text), 0o644)
-	root, err := Load(path)
-	if err != nil || root.Prefixes[0].Clients[0].Account != "101#1" {
-		t.Fatalf("%v", err)
-	}
-	if err := Save(path, root); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `account = "101#1"`) {
-		t.Errorf("%s", b)
-	}
-	for _, bad := range []string{"../x", "a/b", `a\b`, ".hidden", "SavedVariables"} {
-		os.WriteFile(path, []byte(strings.Replace(text, "101#1", strings.ReplaceAll(bad, `\`, `\\`), 1)), 0o644)
-		if _, err := Load(path); err == nil {
-			t.Errorf("%q was accepted", bad)
-		}
-	}
-}
