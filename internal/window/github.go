@@ -7,6 +7,7 @@ import (
 	"ghwow/internal/quiet"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/golang-gui/goui/gui"
@@ -32,6 +33,7 @@ type ghState struct {
 	suggesting bool
 	repoInput  string // the repository in the field
 	settingUp  bool
+	copied     bool   // the login code was put on the clipboard (the button was pressed)
 	syncing    bool   // the sync is running (the button for it was pressed)
 	syncNote   string // what it said
 }
@@ -54,7 +56,7 @@ func (w *window) checkGitHub() {
 // startLogin logs in through the browser, and checks again when it is done.
 func (w *window) startLogin() {
 	ctx, cancel := context.WithCancel(context.Background())
-	w.gh.loggingIn, w.gh.login, w.gh.err, w.gh.cancel = true, nil, "", cancel
+	w.gh.loggingIn, w.gh.login, w.gh.err, w.gh.cancel, w.gh.copied = true, nil, "", cancel, false
 	refresh := w.gh.check.Refresh
 	w.app.RequestUpdate()
 	go func() {
@@ -170,14 +172,14 @@ func (w *window) statusButtons(c app.SyncCheck) []ui.View {
 		if g.syncing {
 			label = "Syncing ..."
 		}
-		buttons = append(buttons, ui.Button(label).Enabled(!g.syncing).OnClick(w.syncNow))
+		buttons = append(buttons, ui.Button().Content(ui.Label(label)).Enabled(!g.syncing).OnClick(w.syncNow))
 	}
 	if c.CanLogin {
 		label := "Log in to GitHub"
 		if c.Refresh {
 			label = "Give ghwow access to private repositories"
 		}
-		buttons = append(buttons, ui.Button(label).OnClick(w.startLogin))
+		buttons = append(buttons, ui.Button().Content(ui.Label(label)).OnClick(w.startLogin))
 	}
 	if c.InstallURL != "" {
 		url := c.InstallURL
@@ -200,10 +202,15 @@ func (w *window) statusButtons(c app.SyncCheck) []ui.View {
 func (w *window) loginWaiting() []ui.View {
 	out := []ui.View{}
 	if c := w.gh.login; c != nil {
+		copyLabel := "Copy code"
+		if w.gh.copied {
+			copyLabel = "Copied"
+		}
 		out = append(out,
-			ui.Label("Open "+c.URL+" and type this code:").WrapMode(gui.WrapWordChar),
-			ui.Label(c.Code).Selectable(true),
-			ui.HBox(ui.Button("Open the page").OnClick(func() { openPage(c.URL) })),
+			ui.Label("Open this page and type the code:").WrapMode(gui.WrapWordChar),
+			// a button with the address as its text: pressing it opens the page
+			ui.HBox(ui.Button().Content(ui.Label(c.URL).Style(modern.PrimaryContent)).Style(modern.Primary).OnClick(func() { openGitHubPage(c.URL) })),
+			ui.HBox(ui.Label(c.Code).Selectable(true), ui.Button().Content(ui.Label(copyLabel)).OnClick(func() { w.copyCode(c.Code) })).Spacing(12).CrossAlign(layout.CrossCenter),
 		)
 	} else {
 		out = append(out, ui.Label("Starting the login ...").Style(modern.MutedText))
@@ -213,4 +220,26 @@ func (w *window) loginWaiting() []ui.View {
 		ui.HBox(ui.Button("Cancel").OnClick(w.stopLogin)).MainAlign(layout.MainStart),
 	)
 	return out
+}
+
+// copyCode puts the login code on the clipboard (the person pressed the button for it).
+func (w *window) copyCode(code string) {
+	go func() {
+		err := w.app.Clipboard().SetText(code)
+		w.app.Post(func() {
+			w.gh.copied = err == nil
+			if err != nil {
+				w.gh.err = "Could not copy the code: " + err.Error()
+			}
+			w.app.RequestUpdate()
+		})
+	}()
+}
+
+// openGitHubPage opens a page that GitHub's answer named, but only if it is on github.com: the
+// address came over the network, and it ends up in a program that is started.
+func openGitHubPage(url string) {
+	if strings.HasPrefix(url, "https://github.com/") {
+		openPage(url)
+	}
 }

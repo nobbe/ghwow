@@ -127,7 +127,7 @@ func (r Row) Text() string {
 	case Failed:
 		return "error: " + r.Err
 	case LocalOnly:
-		return "not on GitHub"
+		return "no GitHub source known"
 	}
 	return "not checked"
 }

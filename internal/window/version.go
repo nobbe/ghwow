@@ -78,7 +78,7 @@ func (w *window) versionLine() []ui.View {
 	switch {
 	case w.upgrading:
 		text += " - upgrading ..."
-		upgrade = ui.Button("Upgrading ...").Enabled(false)
+		upgrade = ui.Button().Content(ui.Label("Upgrading ...")).Enabled(false)
 	case w.upgradeErr != "":
 		text = "Could not upgrade: " + w.upgradeErr
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -264,6 +265,16 @@ func (s *Searcher) codeSearch(ctx context.Context, terms string, q Query, seen m
 		names = names[:maxCodeRepos]
 	}
 	s.say(fmt.Sprintf("looking up %d repositories ...", len(names)))
+	var found []Hit
+	for _, r := range s.lookupRepos(ctx, names) {
+		found = append(found, Hit{Repo: r, KnownTocs: known[strings.ToLower(r.FullName)]})
+	}
+	return found
+}
+
+// lookupRepos reads the repositories (owner/name), a few at a time; the ones that cannot be read
+// are left out.
+func (s *Searcher) lookupRepos(ctx context.Context, names []string) []github.Repo {
 	repos := make([]*github.Repo, len(names))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, lookups)
@@ -279,14 +290,60 @@ func (s *Searcher) codeSearch(ctx context.Context, terms string, q Query, seen m
 		}()
 	}
 	wg.Wait()
-	var found []Hit
+	var out []github.Repo
 	for _, r := range repos {
 		if r != nil {
-			found = append(found, Hit{Repo: *r, KnownTocs: known[strings.ToLower(r.FullName)]})
+			out = append(out, *r)
 		}
 	}
-	return found
+	return out
 }
+
+// folderName is what a folder of an addon may be called for FindByFolder to search for it.
+var folderName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$`)
+
+// FindByFolder finds the repositories that have an addon in a folder of this name: a .toc file
+// called <folder>.toc inside a folder called <folder>, wherever in the repository. That is what an
+// addon is, so it finds a suite whose repository is named after something else (DBM-Core is in
+// DeadlyBossMods/DeadlyBossMods). GitHub does the code search only for a logged in user: the error
+// says so. Of the repositories it found, the most starred few are handed back.
+func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, error) {
+	if !folderName.MatchString(folder) {
+		return nil, nil
+	}
+	code, err := s.Src.SearchCode(ctx, "filename:"+folder+".toc")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, h := range code {
+		k := strings.ToLower(h.Repo)
+		if seen[k] || !strings.EqualFold(path.Base(h.Path), folder+".toc") || !strings.EqualFold(path.Base(path.Dir(h.Path)), folder) {
+			continue
+		}
+		seen[k] = true
+		names = append(names, h.Repo)
+	}
+	if len(names) > maxFolderRepos {
+		names = names[:maxFolderRepos]
+	}
+	// a popular addon has many copies, most of them with no stars: the best known are looked into
+	var hits []Hit
+	for _, r := range s.lookupRepos(ctx, names) {
+		hits = append(hits, Hit{Repo: r})
+	}
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Repo.Stars > hits[j].Repo.Stars })
+	if len(hits) > maxFolderHits {
+		hits = hits[:maxFolderHits]
+	}
+	return hits, nil
+}
+
+const (
+	maxFolderRepos = 30 // repositories of a code search that are read for their stars, at most
+	maxFolderHits  = 12 // of those, the most starred that are handed on to be looked into
+)
 
 // interleave takes turns between the lists, so that every kind of query has a say within limit.
 func interleave(lists [][]Hit, limit int) []Hit {

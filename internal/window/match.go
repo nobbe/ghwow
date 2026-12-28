@@ -21,6 +21,7 @@ import (
 type matching struct {
 	row   app.Row
 	found []app.Found
+	note  string // what the search could not do
 }
 
 // matchButton is the button in the open line of an addon that is not from GitHub and whose .toc
@@ -34,11 +35,11 @@ func (w *window) matchButton(r app.Row) ui.View {
 
 func (w *window) findMatch(r app.Row) {
 	w.task("Looking for "+r.Name()+" on GitHub", func(ctx context.Context, key string) (func(), string, bool, error) {
-		found, err := w.svc.Match(ctx, key, r)
+		res, err := w.svc.Match(ctx, key, r)
 		if err != nil {
 			return nil, "", false, err
 		}
-		return func() { w.matching = &matching{row: r, found: found}; w.app.RequestUpdate() }, "", false, nil
+		return func() { w.matching = &matching{row: r, found: res.Found, note: res.Note}; w.app.RequestUpdate() }, "", false, nil
 	})
 }
 
@@ -56,8 +57,8 @@ func (w *window) matchDialog() ui.View {
 	}
 	body := []ui.View{ui.Label("On GitHub: " + m.row.Name())}
 	if len(m.found) == 0 {
-		body = append(body, ui.Label("No repository there brings a folder called "+m.row.Repo+
-			". It may not be on GitHub, or the search did not reach it.").WrapMode(gui.WrapWordChar))
+		body = append(body, ui.Label("ghwow found no repository that brings a folder called "+m.row.Repo+
+			". That does not mean it is not on GitHub: the search can miss a repository.").WrapMode(gui.WrapWordChar))
 	} else {
 		body = append(body, hint("Matched by the name of the folder only: ghwow cannot tell that a repository is the real source of your addon, so look at the owner first. Anyone can publish a repository with a folder of any name. Adding one replaces your folder with its version (you are asked first); the saved settings are kept."))
 		for _, f := range m.found {
@@ -70,6 +71,9 @@ func (w *window) matchDialog() ui.View {
 				ui.Button("Add").Enabled(!w.busy).OnClick(func() { w.matching = nil; w.addFound(f) }),
 			).Spacing(8).CrossAlign(layout.CrossCenter))
 		}
+	}
+	if m.note != "" {
+		body = append(body, ui.Label(m.note).Style(modern.Warning).WrapMode(gui.WrapWordChar))
 	}
 	body = append(body, ui.HBox(ui.Button("Close").OnClick(w.closeMatch)).MainAlign(layout.MainEnd))
 	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).

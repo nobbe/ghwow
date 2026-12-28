@@ -57,7 +57,12 @@ func (s *Searcher) RunPage(ctx context.Context, q Query, progress func(done, tot
 	if err != nil {
 		return Result{}, err
 	}
-	hits := page.Hits
+	return Result{Infos: s.InspectAll(ctx, page.Hits, q, progress), More: page.More}, ctx.Err()
+}
+
+// InspectAll looks into every hit, a few at a time, in the order of the hits. progress, if set, is
+// told how many are done.
+func (s *Searcher) InspectAll(ctx context.Context, hits []Hit, q Query, progress func(done, total int)) []Info {
 	infos := make([]Info, len(hits))
 	var mu sync.Mutex
 	done := 0
@@ -79,7 +84,7 @@ func (s *Searcher) RunPage(ctx context.Context, q Query, progress func(done, tot
 		}()
 	}
 	wg.Wait()
-	return Result{Infos: infos, More: page.More}, ctx.Err()
+	return infos
 }
 
 // SortByStars puts the most starred first; repositories with as many keep the order of the search.

@@ -411,3 +411,70 @@ func TestPagesComeMostStarredFirstAndCostNoNewSearch(t *testing.T) {
 		t.Fatalf("no limit means everything: %v", p)
 	}
 }
+
+func TestFindByFolderFindsASuiteInARepositoryOfAnotherName(t *testing.T) {
+	f := &fake{
+		code: []github.CodeHit{
+			{Repo: "d/Suite", Path: "DBM-Core/DBM-Core.toc"},
+			{Repo: "d/Suite", Path: "Other/DBM-Core/DBM-Core.toc"},                      // the same repository twice
+			{Repo: "e/Backup", Path: "_retail_/Interface/AddOns/dbm-core/DBM-Core.toc"}, // a folder in a copy of somebody's AddOns
+			{Repo: "x/Misplaced", Path: "Elsewhere/DBM-Core.toc"},                       // the .toc is not in a folder of that name
+			{Repo: "y/Named", Path: "DBM-Core/Other.toc"},                               // another file
+			{Repo: "z/Gone", Path: "DBM-Core/DBM-Core.toc"},                             // cannot be read
+		},
+		details: map[string]github.Repo{"d/Suite": {FullName: "d/Suite"}, "e/Backup": {FullName: "e/Backup"}},
+	}
+	hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
+	if err != nil || len(hits) != 2 || hits[0].Repo.FullName != "d/Suite" || hits[1].Repo.FullName != "e/Backup" {
+		t.Fatalf("%+v %v", hits, err)
+	}
+}
+
+func TestFindByFolderHandsOnTheMostStarredOfManyCopies(t *testing.T) {
+	f := &fake{details: map[string]github.Repo{}}
+	for i := 0; i < 40; i++ {
+		name := fmt.Sprintf("u%02d/Suite", i)
+		f.code = append(f.code, github.CodeHit{Repo: name, Path: "DBM-Core/DBM-Core.toc"})
+		f.details[name] = github.Repo{FullName: name, Stars: i}
+	}
+	hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
+	if err != nil || len(hits) != maxFolderHits {
+		t.Fatalf("%d %v", len(hits), err)
+	}
+	// only the first maxFolderRepos were read, and of those the most starred come first
+	if hits[0].Repo.Stars != maxFolderRepos-1 || hits[0].Repo.Stars < hits[1].Repo.Stars {
+		t.Errorf("%d then %d", hits[0].Repo.Stars, hits[1].Repo.Stars)
+	}
+}
+
+func TestFindByFolderSaysWhyItCouldNotSearch(t *testing.T) {
+	f := &fake{codeErr: errBoom}
+	if _, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "Gargul"); !errors.Is(err, errBoom) {
+		t.Errorf("%v", err)
+	}
+	// a name that could not be a folder is not sent to GitHub at all
+	f.codeErr = errors.New("must not be asked")
+	for _, name := range []string{"", "a b", "x y:z", "../x", "-x", "a\nb"} {
+		if hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), name); hits != nil || err != nil {
+			t.Errorf("%q: %v %v", name, hits, err)
+		}
+	}
+}
+
+func TestInspectAllKeepsTheOrderAndTellsTheProgress(t *testing.T) {
+	f := &fake{trees: map[string][]github.TreeEntry{}}
+	var hits []Hit
+	for _, n := range []string{"o/a", "o/b", "o/c"} {
+		hits = append(hits, Hit{Repo: github.Repo{FullName: n, DefaultBranch: "main"}})
+	}
+	last := 0
+	infos := (&Searcher{Src: f}).InspectAll(context.Background(), hits, Query{}, func(done, total int) {
+		if total != 3 || done < 1 || done > 3 {
+			t.Errorf("%d of %d", done, total)
+		}
+		last = max(last, done)
+	})
+	if len(infos) != 3 || infos[0].Repo != "o/a" || infos[2].Repo != "o/c" || last != 3 {
+		t.Fatalf("%+v %d", infos, last)
+	}
+}

@@ -698,7 +698,7 @@ func TestAddonsNotFromGitHubAreListedAndFlagged(t *testing.T) {
 			t.Fatalf("%+v", rows)
 		}
 		h := local[0]
-		if h.Kind != LocalOnly || h.Text() != "not on GitHub" || h.Title != "Handmade" || h.Installed != "2.1" || h.Mode != "local" || h.Folders[0] != "Handmade" {
+		if h.Kind != LocalOnly || h.Text() != "no GitHub source known" || h.Title != "Handmade" || h.Installed != "2.1" || h.Mode != "local" || h.Folders[0] != "Handmade" {
 			t.Errorf("%+v", h)
 		}
 		if len(local[1].Needs) != 1 || local[1].Needs[0] != "Handmade" {

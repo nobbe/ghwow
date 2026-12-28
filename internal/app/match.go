@@ -3,40 +3,141 @@ package app
 import (
 	"context"
 	"errors"
+	"net/http"
 	"path"
 	"sort"
 	"strings"
+
+	"ghwow/internal/cache"
+	"ghwow/internal/client"
+	"ghwow/internal/config"
+	"ghwow/internal/search"
 )
 
-// matchLimit is how many repositories a search for a match looks into, and matchShown how many of
-// the matches are handed back.
+// matchLimit is how many repositories a search by name looks into for each word, matchCap how many
+// repositories are looked into in all, and matchShown how many of the matches are handed back.
 const (
-	matchLimit = 10
+	matchLimit = 30
+	matchCap   = 40
 	matchShown = 5
 )
 
-// Match looks on GitHub for the repository an addon that is not from GitHub comes from. It searches
-// for the folder's name (and the title, when that is another word) and keeps only the repositories
-// that bring a folder of that very name: a name alone proves nothing. The best come first. It only
-// finds; adding one goes through AddFound like any other, and asks before it replaces the folder.
-func (s *Service) Match(ctx context.Context, key string, r Row) ([]Found, error) {
+// MatchResult is what looking for the source of an addon found. Note says what the search could not
+// do, so that "nothing found" is not taken for "it is not on GitHub".
+type MatchResult struct {
+	Found []Found
+	Note  string
+}
+
+// Match looks on GitHub for the repository an addon that is not from GitHub comes from. It asks two
+// ways: the repositories named like the folder (or the title), and, for a logged in user, the .toc
+// files named like it, which finds a suite in a repository of another name (DBM-Core is in
+// DeadlyBossMods/DeadlyBossMods). It keeps only the repositories that bring a folder of that very
+// name: a name alone proves nothing. The best come first. It only finds; adding one goes through
+// AddFound like any other, and asks before it replaces the folder.
+func (s *Service) Match(ctx context.Context, key string, r Row) (MatchResult, error) {
 	if !r.Local || r.Repo == "" {
-		return nil, errors.New("only an addon that is not from GitHub is looked for")
+		return MatchResult{}, errors.New("only an addon that is not from GitHub is looked for")
 	}
-	terms := []string{r.Repo}
-	if t := strings.TrimSpace(r.Title); t != "" && !strings.EqualFold(t, r.Repo) {
-		terms = append(terms, t)
+	if s.Finder == nil {
+		return MatchResult{}, errNoFinder
 	}
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	ref, err := s.clientRef(root, key)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	v := client.Resolve(ref)
+	if v.Err != nil {
+		return MatchResult{}, v.Err
+	}
+	sr := &search.Searcher{Src: s.Finder}
+	if s.Paths.Cache != "" {
+		sr.Cache = &cache.Store{Dir: s.Paths.Cache}
+	}
+	q := search.Query{Flavor: v.Flavor, Interface: v.Interface}
+	hits, note, err := candidates(ctx, sr, r, q)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	starred := s.starredSet(ctx)
 	var best []scored
 	seen := map[string]bool{}
-	for _, t := range terms {
-		res, err := s.Search(ctx, key, t, 0, matchLimit, false)
-		if err != nil {
-			return nil, err
+	for _, info := range sr.InspectAll(ctx, hits, q, nil) {
+		if !info.Compat || info.Error != "" {
+			continue
 		}
-		best = append(best, fits(res.Found, r, seen)...)
+		f := Found{Info: info, Starred: starred[strings.ToLower(info.Repo)]}
+		for _, a := range ref.Prefix.Addons {
+			f.Installed = f.Installed || strings.EqualFold(a.Repo, info.Repo)
+		}
+		best = append(best, fits([]Found{f}, r, seen)...)
 	}
-	return top(best), nil
+	return MatchResult{Found: top(best), Note: note}, nil
+}
+
+// candidates are the repositories worth looking into: by name, and by file name. A search that
+// could not be done is told in the note; it is an error only when nothing could be searched at all.
+func candidates(ctx context.Context, sr *search.Searcher, r Row, q search.Query) ([]search.Hit, string, error) {
+	words := []string{r.Repo}
+	if t := strings.TrimSpace(r.Title); t != "" && !strings.EqualFold(t, r.Repo) {
+		words = append(words, t)
+	}
+	var hits []search.Hit
+	var nameErr error
+	for _, w := range words {
+		q.Terms, q.Limit = w, matchLimit
+		page, err := sr.FindPage(ctx, q)
+		hits, nameErr = append(hits, page.Hits...), cmpErr(nameErr, err)
+	}
+	byFile, fileErr := sr.FindByFolder(ctx, r.Repo)
+	hits = append(byFile, hits...) // the ones that have the folder come first
+	if len(hits) > matchCap {
+		hits = hits[:matchCap]
+	}
+	if len(hits) == 0 && nameErr != nil && fileErr != nil {
+		return nil, "", nameErr
+	}
+	return dedupe(hits), searchNote(fileErr, nameErr), nil
+}
+
+// cmpErr keeps the first error.
+func cmpErr(have, now error) error {
+	if have != nil {
+		return have
+	}
+	return now
+}
+
+func dedupe(hits []search.Hit) []search.Hit {
+	seen := map[string]bool{}
+	var out []search.Hit
+	for _, h := range hits {
+		if k := strings.ToLower(h.Repo.FullName); !seen[k] {
+			seen[k] = true
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// searchNote says what could not be searched, in words for the person.
+func searchNote(fileErr, nameErr error) string {
+	var parts []string
+	if fileErr != nil {
+		if isStatus(fileErr, http.StatusUnauthorized) || isStatus(fileErr, http.StatusForbidden) {
+			parts = append(parts, "GitHub only lets a logged in user search for file names, so repositories that keep this folder under another name were not searched. Log in to GitHub (Settings, under Sync) and look again.")
+		} else {
+			parts = append(parts, "The search for file names did not work: "+firstLine(fileErr))
+		}
+	}
+	if nameErr != nil {
+		parts = append(parts, "The search by name did not work: "+firstLine(nameErr))
+	}
+	return strings.Join(parts, " ")
 }
 
 // fits are the results that bring the addon's folder and are not on the list yet, once each.
