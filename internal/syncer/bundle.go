@@ -2,14 +2,12 @@ package syncer
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"sort"
 	"strings"
@@ -136,56 +134,13 @@ func encodeBundle(flavor string, files map[string]file) ([]byte, error) {
 		Flavor string              `json:"flavor"`
 		Files  map[string]wireFile `json:"files"`
 	}{1, flavor, wire})
-	if err != nil || b.Len() <= gzipOver {
-		return b.Bytes(), err
-	}
-	return gzipped(b.Bytes())
-}
-
-// gzipOver is the size from which a bundle is compressed: GitHub refuses big files in its contents
-// API (HTTP 422, "too large to be processed"), and the text of SavedVariables shrinks a lot. Small
-// bundles stay plain JSON, which can be read by eye.
-const gzipOver = 1 << 20
-
-func gzipped(data []byte) ([]byte, error) {
-	var out bytes.Buffer
-	zw, _ := gzip.NewWriterLevel(&out, gzip.BestCompression)
-	if _, err := zw.Write(data); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
-}
-
-// gunzipped undoes gzipped, and refuses what would be more than MaxBundle.
-func gunzipped(data []byte) ([]byte, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, errors.New("the settings file in the sync target is not readable")
-	}
-	plain, err := io.ReadAll(io.LimitReader(zr, MaxBundle+1))
-	if err != nil {
-		return nil, errors.New("the settings file in the sync target is not readable")
-	}
-	return plain, nil
+	return b.Bytes(), err
 }
 
 // decodeBundle reads a bundle, checking every name and size.
 func decodeBundle(data []byte) (map[string]file, error) {
 	if len(data) > MaxBundle {
 		return nil, errors.New("the settings file in the sync target is too large")
-	}
-	if len(data) > 2 && data[0] == 0x1f && data[1] == 0x8b {
-		plain, err := gunzipped(data)
-		if err != nil {
-			return nil, err
-		}
-		if len(plain) > MaxBundle {
-			return nil, errors.New("the settings file in the sync target is too large")
-		}
-		data = plain
 	}
 	var doc struct {
 		Format int                 `json:"format"`
