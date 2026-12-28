@@ -77,7 +77,7 @@ func TestAutoMatchAddsWhatTheTocProvesAndOffersTheRest(t *testing.T) {
 	if !hasAddon(root.Prefixes[0].Addons, "o/new") || hasAddon(root.Prefixes[0].Addons, "o/old") {
 		t.Fatalf("only what the .toc proves: %+v", root.Prefixes[0].Addons)
 	}
-	if s := got.Summary(); !strings.Contains(s, "Added o/new") || !strings.Contains(s, ".toc says") {
+	if s := got.Summary(); !strings.Contains(s, "Added o/new") || !strings.Contains(s, "say it comes from there") {
 		t.Errorf("%q", s)
 	}
 	// asked again at once, nothing is looked into again
@@ -135,7 +135,7 @@ func TestAutoMatchSummaryTellsWhatHappened(t *testing.T) {
 		{AutoMatched{}, ""},
 		{AutoMatched{Maybe: 2}, "2 addon(s) may be on GitHub"},
 		{AutoMatched{Added: []string{"a/b"}}, "Added a/b from GitHub"},
-		{AutoMatched{Added: []string{"a/b", "c/d"}, Maybe: 1}, "a/b, c/d from GitHub: the addon's own .toc says it comes from there. 1 more"},
+		{AutoMatched{Added: []string{"a/b", "c/d"}, Maybe: 1}, "a/b, c/d from GitHub (the addon's .toc or your other clients' lists say it comes from there). 1 more"},
 	} {
 		if got := c.a.Summary(); !strings.Contains(got, c.want) || (c.want == "") != (got == "") {
 			t.Errorf("%q: %q", c.want, got)
@@ -163,6 +163,10 @@ func TestAutoMatchTrustsTheListOfAnotherClient(t *testing.T) {
 	}
 	// it is on this client's list now, so it is not offered again from the other one
 	if p := e.s.pointers("p/forever", Row{}); len(p) != 0 {
+		t.Errorf("%v", p)
+	}
+	// a .toc that names a repository is the only thing looked at: another client's list does not outweigh it
+	if p := e.s.pointers("p/forever", Row{Guess: "x/y"}); len(p) != 1 || p[0].repo != "x/y" || !strings.Contains(p[0].why, ".toc") {
 		t.Errorf("%v", p)
 	}
 }

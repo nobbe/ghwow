@@ -24,9 +24,11 @@ type AutoMatched struct {
 	Maybe int      // addons for which GitHub has repositories that may be the source: the person decides
 }
 
-// Proven is the repository the addon's own .toc points to (or that is on the list of another client) (X-Website, X-GitHub and the like), if
-// that repository brings the addon's folder. That is the one thing ghwow adds without asking: the
-// installed addon itself says where it comes from, and the repository has what it says. A name or
+// Proven is the repository the addon's own .toc points to (X-Website, X-GitHub and the like), or, if
+// the .toc says nothing, one that is on the list of another of the person's clients (Guess is set
+// to it), if that repository brings the addon's folder. That is the one thing ghwow adds without
+// asking: the installed addon or the person's own choice says where it comes from, and the
+// repository has what it says. A name or
 // an author found by a search proves nothing, because anyone can publish a repository under any
 // name; those are only offered to the person.
 func Proven(f Found, r Row) bool {
@@ -75,7 +77,8 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatched) error {
 	// what the .toc points to, and what the person has put on the list of another client: their own
 	// choice says where an addon with this folder comes from, as the .toc does
-	for _, guess := range s.pointers(key, r) {
+	for _, c := range s.pointers(key, r) {
+		guess := c.repo
 		r.Guess = guess
 		f, err := s.Lookup(ctx, key, guess)
 		if err == nil && Proven(f, r) {
@@ -83,7 +86,7 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 				s.Log.Printf("match %s: could not add %s: %v", r.Repo, f.Repo, err)
 				return nil
 			}
-			s.Log.Printf("match %s: added %s (its .toc points there)", r.Repo, f.Repo)
+			s.Log.Printf("match %s: added %s (%s)", r.Repo, f.Repo, c.why)
 			out.Added = append(out.Added, f.Repo)
 			return nil
 		}
@@ -105,19 +108,25 @@ func (s *Service) settle(ctx context.Context, key string, r Row, out *AutoMatche
 // ownList is how many repositories of the other clients' lists are looked into for one addon.
 const ownList = 12
 
+// pointer is a repository that may be the source of a local addon, and what says so.
+type pointer struct{ repo, why string }
+
 // pointers are the repositories that may be the source of a local addon: the one its .toc points
-// to, then the ones on the lists of the other clients (the list is synced between computers, so an
-// addon that was added on another computer is there) that this client does not have yet.
-func (s *Service) pointers(key string, r Row) []string {
-	var out []string
+// to or, if the .toc says nothing, the ones on the lists of the other clients (the list is synced
+// between computers, so an addon that was added on another computer is there) that this client
+// does not have yet. A .toc that points to one repository is not outweighed by another's list.
+func (s *Service) pointers(key string, r Row) []pointer {
+	if r.Guess != "" {
+		return []pointer{{r.Guess, "its .toc points there"}}
+	}
+	var out []pointer
 	seen := map[string]bool{}
 	add := func(repo string) {
 		if k := strings.ToLower(repo); repo != "" && !seen[k] {
 			seen[k] = true
-			out = append(out, repo)
+			out = append(out, pointer{repo, "it is on the list of another of your clients"})
 		}
 	}
-	add(r.Guess)
 	root, err := config.Load(s.Paths.Config)
 	if err != nil {
 		return out
@@ -164,9 +173,9 @@ func (s *Service) rememberMatched(tried map[string]int64) error {
 func (a AutoMatched) Summary() string {
 	switch {
 	case len(a.Added) > 0 && a.Maybe > 0:
-		return fmt.Sprintf("Added %s from GitHub: the addon's own .toc says it comes from there. %d more may be on GitHub: open them to see.", strings.Join(a.Added, ", "), a.Maybe)
+		return fmt.Sprintf("Added %s from GitHub (the addon's .toc or your other clients' lists say it comes from there). %d more may be on GitHub: open them to see.", strings.Join(a.Added, ", "), a.Maybe)
 	case len(a.Added) > 0:
-		return fmt.Sprintf("Added %s from GitHub: the addon's own .toc says it comes from there.", strings.Join(a.Added, ", "))
+		return fmt.Sprintf("Added %s from GitHub (the addon's .toc or your other clients' lists say it comes from there).", strings.Join(a.Added, ", "))
 	case a.Maybe > 0:
 		return fmt.Sprintf("%d addon(s) may be on GitHub: open them and press Find it on GitHub.", a.Maybe)
 	}
