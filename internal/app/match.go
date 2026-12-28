@@ -209,7 +209,7 @@ func matchScore(f Found, folder, author string) int {
 	switch name := path.Base(f.Repo); {
 	case hasFolder(f.Subdirs, folder):
 		score = 100
-	case len(f.Subdirs) == 0 && sameName(name, folder):
+	case len(f.Subdirs) == 0 && (sameName(name, folder) || sameName(f.Folder, folder)):
 		score = 100
 	case sameName(name, folder):
 		score = 60

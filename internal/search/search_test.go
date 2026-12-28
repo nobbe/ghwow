@@ -532,3 +532,28 @@ func TestFindByFolderKnowsTheTocOfEachVersionOfTheGame(t *testing.T) {
 		t.Errorf("the query: %q", f.lastCode)
 	}
 }
+
+func TestInspectReadsWhatAPkgmetaSaysTheRootAddonIsCalled(t *testing.T) {
+	f := &fake{
+		trees: map[string][]github.TreeEntry{
+			"o/Thanks-for-the-Buff": tree("TFTB_Vanilla.toc", ".pkgmeta"),
+			"o/Plain":               tree("Plain.toc"),
+			"o/Big":                 tree("Big.toc", ".pkgmeta"),
+			"o/Gone":                tree("Gone.toc", ".pkgmeta"),
+		},
+		files: map[string]string{
+			"o/Thanks-for-the-Buff|TFTB_Vanilla.toc": "## Interface: 16001\n", "o/Plain|Plain.toc": "## Interface: 16001\n",
+			"o/Big|Big.toc": "## Interface: 16001\n", "o/Gone|Gone.toc": "## Interface: 16001\n",
+			"o/Thanks-for-the-Buff|.pkgmeta": "enable-nolib-creation: no\npackage-as: TFTB\n",
+			"o/Big|.pkgmeta":                 strings.Repeat("x", 1<<20+1),
+		},
+	}
+	s := &Searcher{Src: f}
+	q := Query{Interface: 16001, Flavor: "forever"}
+	ctx := context.Background()
+	for repoName, want := range map[string]string{"o/Thanks-for-the-Buff": "TFTB", "o/Plain": "", "o/Big": "", "o/Gone": ""} {
+		if i := s.Inspect(ctx, Hit{Repo: repo(repoName, 1)}, q); !i.Compat || i.Folder != want {
+			t.Errorf("%s: %+v", repoName, i)
+		}
+	}
+}

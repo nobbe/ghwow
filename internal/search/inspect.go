@@ -13,17 +13,20 @@ import (
 
 // Info is what a look into a repository showed: whether it has an addon for the client.
 type Info struct {
-	Repo          string   `json:"repo"`
-	Stars         int      `json:"stars"`
-	Desc          string   `json:"desc"`
-	Archived      bool     `json:"archived"`
-	Branch        string   `json:"branch"`
-	Compat        bool     `json:"compat"`
-	Interfaces    []int    `json:"interfaces,omitempty"`
-	Subdirs       []string `json:"subdirs,omitempty"`
-	Mode          string   `json:"mode"` // release or main
-	ReleaseFlavor bool     `json:"release_flavor,omitempty"`
-	Error         string   `json:"error,omitempty"`
+	Repo       string   `json:"repo"`
+	Stars      int      `json:"stars"`
+	Desc       string   `json:"desc"`
+	Archived   bool     `json:"archived"`
+	Branch     string   `json:"branch"`
+	Compat     bool     `json:"compat"`
+	Interfaces []int    `json:"interfaces,omitempty"`
+	Subdirs    []string `json:"subdirs,omitempty"`
+	// Folder is what an addon that is the whole repository is called when it is installed, if its
+	// .pkgmeta says ("package-as"): the repository "Thanks-for-the-Buff" is the folder "TFTB".
+	Folder        string `json:"folder,omitempty"`
+	Mode          string `json:"mode"` // release or main
+	ReleaseFlavor bool   `json:"release_flavor,omitempty"`
+	Error         string `json:"error,omitempty"`
 	// what the addon's own .toc says (see describe)
 	Title, Author, Notes, Version string `json:",omitempty"`
 	Icon                          []byte `json:",omitempty"` // a small PNG
@@ -128,6 +131,7 @@ func (s *Searcher) inspectUncached(ctx context.Context, h Hit, q Query) Info {
 	}
 	if len(info.Subdirs) == 1 && info.Subdirs[0] == "" {
 		info.Subdirs = nil // an addon in the root needs no subdir
+		info.Folder = s.packageAs(ctx, r, tree)
 	}
 	s.markRelease(ctx, &info, q.Flavor)
 	for n := range ifaces {
@@ -309,4 +313,20 @@ func sortTocs(tocs []string, stem string) []string {
 		return sorted[i] < sorted[j]
 	})
 	return sorted
+}
+
+// packageAs is the folder name that the .pkgmeta in the root of a repository gives its addon, "" if
+// there is none. Only a file that is in the tree is asked for.
+func (s *Searcher) packageAs(ctx context.Context, r github.Repo, tree []github.TreeEntry) string {
+	for _, e := range tree {
+		if e.Path != ".pkgmeta" {
+			continue
+		}
+		data, err := s.Src.RawFile(ctx, r.FullName, ".pkgmeta", r.DefaultBranch)
+		if err != nil || len(data) > 1<<20 {
+			return ""
+		}
+		return install.PackageAsText(string(data))
+	}
+	return ""
 }

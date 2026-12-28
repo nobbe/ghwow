@@ -165,7 +165,12 @@ func PackageAs(root string) string {
 	if err != nil || len(data) > 1<<20 {
 		return ""
 	}
-	for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r", ""), "\n") {
+	return PackageAsText(string(data))
+}
+
+// PackageAsText is PackageAs for the text of a .pkgmeta file.
+func PackageAsText(text string) string {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
 		v, ok := strings.CutPrefix(line, "package-as:")
 		if !ok {
 			continue

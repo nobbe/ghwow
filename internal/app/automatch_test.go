@@ -24,15 +24,17 @@ func TestProvenWantsTheTocToPointToARepositoryWithTheFolder(t *testing.T) {
 		r    Row
 		want bool
 	}{
-		"the toc points there and it has the folder": {brings("o/Whatever", false, "New"), r, true},
-		"the case of the name is not compared":       {brings("O/whatever", false, "new"), r, true},
-		"a root addon named like the folder":         {brings("o/New", false, ""), Row{Repo: "New", Guess: "o/New"}, true},
-		"the toc points somewhere else":              {brings("x/Other", false, "New"), r, false},
-		"the repository lacks the folder":            {brings("o/Whatever", false, "Other"), r, false},
-		"a root addon of another name":               {brings("o/Whatever", false, ""), r, false},
-		"nothing compatible at all":                  {brings("o/New", false), Row{Repo: "New", Guess: "o/New"}, false},
-		"the toc says nothing":                       {brings("o/Whatever", false, "New"), Row{Repo: "New"}, false},
-		"it is on the list already":                  {brings("o/Whatever", true, "New"), r, false},
+		"the toc points there and it has the folder":    {brings("o/Whatever", false, "New"), r, true},
+		"the case of the name is not compared":          {brings("O/whatever", false, "new"), r, true},
+		"a root addon named like the folder":            {brings("o/New", false, ""), Row{Repo: "New", Guess: "o/New"}, true},
+		"the toc points somewhere else":                 {brings("x/Other", false, "New"), r, false},
+		"the repository lacks the folder":               {brings("o/Whatever", false, "Other"), r, false},
+		"a root addon of another name":                  {brings("o/Whatever", false, ""), r, false},
+		"nothing compatible at all":                     {brings("o/New", false), Row{Repo: "New", Guess: "o/New"}, false},
+		"the toc says nothing":                          {brings("o/Whatever", false, "New"), Row{Repo: "New"}, false},
+		"a root addon packaged under the folder's name": {packaged("o/Thanks-for-the-Buff", "TFTB"), Row{Repo: "TFTB", Guess: "o/Thanks-for-the-Buff"}, true},
+		"a root addon packaged under another name":      {packaged("o/Thanks-for-the-Buff", "Other"), Row{Repo: "TFTB", Guess: "o/Thanks-for-the-Buff"}, false},
+		"it is on the list already":                     {brings("o/Whatever", true, "New"), r, false},
 	} {
 		if got := Proven(c.f, c.r); got != c.want {
 			t.Errorf("%s: %v", name, got)
@@ -275,4 +277,11 @@ func TestRemoveLocalGoesThroughTheService(t *testing.T) {
 	if err := e.s.RemoveLocal(context.Background(), "p/nope", "Handmade"); err == nil {
 		t.Error("an unknown client")
 	}
+}
+
+// packaged is a compatible addon that is the whole repository, packaged under a folder name.
+func packaged(repo, folder string) Found {
+	f := brings(repo, false)
+	f.Folder = folder
+	return f
 }

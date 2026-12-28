@@ -30,6 +30,8 @@ func TestMatchScoreWantsTheFolderTheRepositoryBrings(t *testing.T) {
 		{"a repository name with separators is the folder", found("o/Magic-Eraser", "", false), "MagicEraser", "", 100},
 		{"separators and case are not told apart", found("o/Magic_Eraser", "", false, "Other"), "magic eraser", "", 60},
 		{"a name of only separators is nothing", found("o/---", "", false), "-", "", 0},
+		{"a root addon is packaged under another name", Found{Info: search.Info{Repo: "o/Thanks-for-the-Buff", Folder: "TFTB"}}, "tftb", "", 100},
+		{"packaged under a name that is not the folder's", Found{Info: search.Info{Repo: "o/Thanks-for-the-Buff", Folder: "Other"}}, "TFTB", "", 0},
 		{"a name alone proves nothing", found("o/Suite", "", false, "Core"), "DBM-PvP", "", 0},
 		{"the owner is the author", found("pat/BetterFishing", "", false), "BetterFishing", "Pat", 120},
 		{"the owner is one of several authors", found("pat/BetterFishing", "", false), "BetterFishing", "Sam, Pat & Lee", 120},
