@@ -257,7 +257,7 @@ func main() {
 		log.Fatal(err)
 	}
 	w := newWindow(svc)
-	err = ui.Run("org.ghwow.gui", func(a ui.App) ui.RootView {
+	err = ui.Run("io.github.nobbe.ghwow", func(a ui.App) ui.RootView {
 		w.app = a
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(640, 400).Center(true).

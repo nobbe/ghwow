@@ -1,4 +1,4 @@
-.PHONY: gui build test vet fmt fmtcheck vuln prepush check install-hooks
+.PHONY: gui desktop build test vet fmt fmtcheck vuln prepush check install-hooks
 
 # Never plain `go build ./cmd/ghwow`: it would write ./ghwow, and that file is the Python tool.
 build:
@@ -8,6 +8,16 @@ build:
 gui:
 	go vet -tags gui ./cmd/ghwow-gui
 	go build -tags gui -o bin/ghwow-gui ./cmd/ghwow-gui
+
+# Puts the icon and a menu entry for bin/ghwow-gui under ~/.local/share, the way
+# a packaged app would have them (the files come from `goui generate`, see goui.toml).
+ICONS = dist/linux-amd64/resources/usr/share/icons/hicolor
+DESKTOP = dist/linux-amd64/resources/usr/share/applications/io.github.nobbe.ghwow.desktop
+desktop: gui
+	cd $(ICONS) && for f in */apps/*.png */apps/*.svg; do install -Dm644 "$$f" "$(HOME)/.local/share/icons/hicolor/$$f"; done
+	install -d $(HOME)/.local/share/applications
+	sed 's|^Exec=.*|Exec=$(CURDIR)/bin/ghwow-gui|' $(DESKTOP) > $(HOME)/.local/share/applications/io.github.nobbe.ghwow.desktop
+	-update-desktop-database -q $(HOME)/.local/share/applications
 
 # Go suite, race and coverage.
 test:
