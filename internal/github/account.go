@@ -11,7 +11,7 @@ import (
 type Account struct {
 	Login string
 	// Scopes are the scopes of the token. Only the classic tokens (and the gh tool's) list them; a
-	// fine-grained token does not, and then ScopesKnown is false and nothing can be said.
+	// fine-grained token or a GitHub App's does not, and then ScopesKnown is false and nothing can be said.
 	Scopes      []string
 	ScopesKnown bool
 }
@@ -42,14 +42,14 @@ func (c *Client) Whoami(ctx context.Context) (Account, error) {
 		return Account{}, err
 	}
 	a := Account{Login: u.Login}
-	if v := h.Get("X-OAuth-Scopes"); v != "" || h.Values("X-OAuth-Scopes") != nil {
-		a.ScopesKnown = true
-		for _, s := range strings.Split(v, ",") {
-			if s = strings.TrimSpace(s); s != "" {
-				a.Scopes = append(a.Scopes, s)
-			}
+	// An empty list is no list: a GitHub App's token (and a fine-grained one) comes with the header
+	// empty, and it does not mean the token can do nothing.
+	for _, s := range strings.Split(h.Get("X-OAuth-Scopes"), ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			a.Scopes = append(a.Scopes, s)
 		}
 	}
+	a.ScopesKnown = len(a.Scopes) > 0
 	return a, nil
 }
 

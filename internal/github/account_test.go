@@ -36,13 +36,13 @@ func TestWhoamiWithAFineGrainedTokenKnowsNoScopes(t *testing.T) {
 	}
 }
 
-func TestWhoamiWithAnEmptyScopeListIsKnown(t *testing.T) {
+func TestWhoamiWithAnEmptyScopeListKnowsNothing(t *testing.T) {
 	c := answering(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-OAuth-Scopes", "")
 		io.WriteString(w, `{"login":"x"}`)
 	})
 	a, _ := c.Whoami(context.Background())
-	if !a.ScopesKnown || len(a.Scopes) != 0 {
+	if a.ScopesKnown || len(a.Scopes) != 0 {
 		t.Fatalf("%+v", a)
 	}
 }
