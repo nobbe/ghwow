@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/layout"
@@ -65,7 +66,7 @@ func (w *window) matchDialog() ui.View {
 			f := f
 			body = append(body, ui.HBox(
 				ui.VBox(
-					ui.Label(fmt.Sprintf("%s  (%d stars, owner %s)", f.Repo, f.Stars, owner(f.Repo))),
+					ui.Label(fmt.Sprintf("%s  (%d stars, owner %s)", f.Repo, f.Stars, ownerOf(f.Repo))),
 					ui.Label(f.Desc).Style(modern.MutedText).WrapMode(gui.WrapWordChar),
 				).Spacing(2).MainWeight(1),
 				ui.Button("Add").Enabled(!w.busy).OnClick(func() { w.matching = nil; w.addFound(f) }),
@@ -81,7 +82,36 @@ func (w *window) matchDialog() ui.View {
 }
 
 // owner is the user or organisation a repository (owner/name) belongs to.
-func owner(repo string) string {
+func ownerOf(repo string) string {
 	o, _, _ := strings.Cut(repo, "/")
 	return o
+}
+
+// autoMatch looks in the background for the source of the addons that are not from GitHub, once a
+// session for each client. What ghwow is sure of it adds; for the rest it says that there may be a
+// match. The list is read again when something was added.
+func (w *window) autoMatch(key string) {
+	if w.matched[key] {
+		return
+	}
+	w.matched[key] = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		got, _ := w.svc.AutoMatch(ctx, key)
+		w.app.Post(func() {
+			if key != w.current || w.busy || got.Summary() == "" {
+				return
+			}
+			if len(got.Added) > 0 {
+				if rows, err := w.svc.Rows(key); err == nil {
+					w.set(rows, got.Summary(), true)
+					w.app.RequestUpdate()
+					return
+				}
+			}
+			w.message, w.good = got.Summary(), len(got.Added) > 0
+			w.app.RequestUpdate()
+		})
+	}()
 }

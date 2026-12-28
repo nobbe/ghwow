@@ -33,6 +33,9 @@ type Prefs struct {
 	// does not ask GitHub every time it opens.
 	LastCheck  int64  `json:"last_check,omitempty"`
 	LatestSeen string `json:"latest_seen,omitempty"`
+	// Matched is when (unix seconds) ghwow last looked on GitHub for the source of an addon that is
+	// not from GitHub, by "client|folder": it does not ask again every time the window opens.
+	Matched map[string]int64 `json:"matched,omitempty"`
 	Shared
 }
 

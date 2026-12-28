@@ -77,6 +77,7 @@ type window struct {
 	opened        map[string]bool // lines that are open: the whole text is shown
 	pics          map[string]image.Image
 	stars         map[string]app.RepoStars // of the installed addons, when they are known
+	matched       map[string]bool          // the clients for which the source of local addons was looked for this session
 	asking        bool                     // the stars are being looked up
 	newVersion    app.NewVersion           // a newer ghwow that is out, if there is one
 	versionHidden bool                     // the person put the line about it away
@@ -88,6 +89,7 @@ type window struct {
 func newWindow(svc *app.Service) *window {
 	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
+		matched: map[string]bool{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
 	w.foundM.ready = func() bool { return w.more && !w.busy && w.current != "" }
 	w.foundM.fetch = w.loadMore
@@ -138,6 +140,7 @@ func (w *window) open(key string) {
 	st, err := w.svc.Settings() // read again: the sync may have brought a new value
 	w.autoUpdate = err == nil && st.AutoUpdate
 	w.checkRun(w.autoUpdate)
+	w.autoMatch(key)
 }
 
 func (w *window) set(rows []app.Row, msg string, good bool) {
