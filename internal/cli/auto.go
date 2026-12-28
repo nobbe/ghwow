@@ -32,7 +32,7 @@ func (a *App) transport(root *config.Root) (syncer.Transport, error) {
 // another computer left there (see syncer.Join), and saves the config if one did. It answers with
 // the lines about it, for whoever is told. Not being able to ask is not an error worth stopping for:
 // the sync goes on with the names it has.
-func (a *App) joinAll(ctx context.Context, root *config.Root, tr syncer.Transport) []string {
+func (a *App) joinAll(ctx context.Context, root *config.Root, tr syncer.Transport, look bool) []string {
 	var told []string
 	changed := false
 	for _, p := range root.Prefixes {
@@ -40,7 +40,12 @@ func (a *App) joinAll(ctx context.Context, root *config.Root, tr syncer.Transpor
 		if err != nil || name == "" {
 			continue
 		}
-		p.SyncName, changed = name, true
+		p.SyncName = name // in a run that only looks, it holds for the run and is not saved
+		if look {
+			told = append(told, fmt.Sprintf("prefix %s would share the list %s with your other computers", p.Name, name))
+			continue
+		}
+		changed = true
 		told = append(told, fmt.Sprintf("prefix %s now shares the list %s with your other computers", p.Name, name))
 	}
 	if changed {
@@ -72,7 +77,7 @@ func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Select
 		}
 		return res
 	}
-	a.joinAll(ctx, root, tr) // a hook is silent: what it did is in the config
+	a.joinAll(ctx, root, tr, false) // a hook is silent: what it did is in the config
 	res.add(a.programOutcome(ctx, tr, action))
 	for _, p := range prefixesOf(root, sel) {
 		res.add(a.listOf(ctx, root, tr, p, syncer.Options{Action: action, ReleasesOnly: releasesOnly}))

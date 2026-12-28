@@ -284,3 +284,18 @@ func TestAHookJoinsToo(t *testing.T) {
 		t.Fatalf("a hook is silent: %q", b.out)
 	}
 }
+
+func TestAStatusOrDryRunDoesNotJoinForReal(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "remote")
+	a := newWorld(t, onePrefixOneClient)
+	a.must("sync", "setup", "--dir", remote)
+	a.must("update")
+	a.must("sync")
+	b := newWorld(t, strings.Replace(onePrefixOneClient, `name = "p1"`, `name = "q1"`, 1))
+	b.must("sync", "setup", "--dir", remote)
+	b.must("sync", "--dry-run")
+	contains(t, b.out.String(), "prefix q1 would share the list p1")
+	if text := read(t, b.app.Paths.Config); strings.Contains(text, "sync_name") {
+		t.Fatalf("a dry run changed the config:\n%s", text)
+	}
+}

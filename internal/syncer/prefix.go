@@ -34,7 +34,9 @@ type Options struct {
 
 func (o Options) pulls() bool  { return o.Action == Both || o.Action == Pull }
 func (o Options) pushes() bool { return o.Action == Both || o.Action == Push }
-func (o Options) looksOnly() bool {
+
+// LooksOnly says that the run must change nothing (status, or a dry run).
+func (o Options) LooksOnly() bool {
 	return o.Action == Status || o.DryRun
 }
 
@@ -79,7 +81,7 @@ func List(ctx context.Context, tr Transport, store *state.Store, p *config.Prefi
 	res.Added, res.Changed, res.Dropped = diff(local, merged)
 	res.Local, res.Remote, res.Merged = len(local), len(remote), len(merged)
 	res.WillPush = (!found && len(merged) > 0) || !sameLists(merged, remote)
-	if opt.looksOnly() {
+	if opt.LooksOnly() {
 		return res, nil
 	}
 	pruned := map[string]bool{}

@@ -95,7 +95,7 @@ func (a *App) syncRun(ctx context.Context, c common, opt syncer.Options) error {
 		return fmt.Errorf("no prefix named %q", sel.Prefix)
 	}
 	opt.Host, _ = os.Hostname()
-	for _, l := range a.joinAll(ctx, root, tr) {
+	for _, l := range a.joinAll(ctx, root, tr, opt.LooksOnly()) {
 		fmt.Fprintln(a.Out, l)
 	}
 	line, err := a.programSync(ctx, tr, opt)
@@ -330,5 +330,5 @@ func (a *App) JoinSync(ctx context.Context) ([]string, error) {
 	if tr == nil || err != nil {
 		return nil, err
 	}
-	return q.joinAll(ctx, root, tr), nil
+	return q.joinAll(ctx, root, tr, false), nil
 }

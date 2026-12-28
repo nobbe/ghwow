@@ -125,29 +125,26 @@ func (w *window) syncSetupView() []ui.View {
 }
 
 // joinSync lets this computer's prefixes share the list another computer left in the sync target,
-// when the prefixes are called differently, once a session. If it joined, the lists are synced at
-// once so that the addons come, and the list is read again.
+// when the prefixes are called differently, once a session. It only joins: the addons themselves
+// come with the next start of the game (the hook, which leaves branch-following addons alone) or
+// when the person presses Sync now.
 func (w *window) joinSync(key string) {
 	if w.joined || w.svc.JoinSync == nil {
 		return
 	}
 	w.joined = true
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		told, err := w.svc.JoinSync(ctx)
 		if err != nil || len(told) == 0 {
 			return
 		}
-		_, err = w.svc.SyncNow(ctx)
-		msg := strings.Join(told, "; ") + "."
-		if err != nil {
-			msg += " Syncing failed: " + firstLines(err.Error(), 1)
-		}
+		msg := strings.Join(told, "; ") + ". Press Sync now in the settings to fetch the addons."
 		w.app.Post(func() {
 			if key == w.current && !w.busy {
 				if rows, rerr := w.svc.Rows(key); rerr == nil {
-					w.set(rows, msg, err == nil)
+					w.set(rows, msg, true)
 				}
 			}
 			w.app.RequestUpdate()

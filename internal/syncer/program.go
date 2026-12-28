@@ -57,9 +57,9 @@ func Program(ctx context.Context, tr Transport, store *state.Store, local prefs.
 	}
 	res.Merged = mergeShared(base, local, remote)
 	res.Differs = res.Merged != local
-	res.Pulled = opt.pulls() && res.Differs && !opt.looksOnly()
+	res.Pulled = opt.pulls() && res.Differs && !opt.LooksOnly()
 	res.WillPush = res.Merged != remote || (!found && res.Merged != prefs.Shared{})
-	if opt.looksOnly() {
+	if opt.LooksOnly() {
 		return res, nil
 	}
 	after := base
