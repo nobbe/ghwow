@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"time"
 
 	"ghwow/internal/config"
@@ -278,5 +279,25 @@ func TestSettingsStayHomeWhenTheRepoIsNotPrivate(t *testing.T) {
 	os.Chtimes(w.svFile("Main.lua"), time.Now(), time.Now().Add(time.Hour))
 	if code := w.run("sync"); code != 1 {
 		t.Fatalf("a check that fails stops the upload: %d", code)
+	}
+}
+
+func TestSyncNowDoesTheSyncForTheWindow(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	ctx := context.Background()
+	if _, err := w.app.SyncNow(ctx); err == nil {
+		t.Error("with no sync set up there is nothing to run")
+	}
+	w.must("sync", "setup", "--dir", filepath.Join(w.dir, "remote"))
+	w.out.Reset()
+	out, err := w.app.SyncNow(ctx)
+	if err != nil || out == "" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if w.out.Len() != 0 {
+		t.Errorf("the sync printed to the program's own output: %q", w.out.String())
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, "remote")); err != nil {
+		t.Errorf("the sync wrote nothing to the folder: %v", err)
 	}
 }

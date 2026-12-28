@@ -45,6 +45,9 @@ type Service struct {
 	Now     func() time.Time
 	// Exe is the program that runs, for an upgrade; selfupdate.Path if nil.
 	Exe func() (string, error)
+	// SyncNow runs the sync (what `ghwow sync` does) and says in a few words what happened; nil
+	// leaves the button for it out.
+	SyncNow func(ctx context.Context) (string, error)
 }
 
 // Client is one WoW client that can be chosen.

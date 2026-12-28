@@ -109,6 +109,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		CanLogin: func() bool { return github.DeviceClientID != "" || github.GhInstalled() },
 		Whence:   whence(gh, login),
 		Version:  releaseVersion(version),
+		SyncNow:  a.SyncNow,
 	}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }

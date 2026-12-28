@@ -27,6 +27,13 @@ type ghState struct {
 	err       string             // why the last login or creation failed
 	creating  bool
 	note      string // what to do next, after something worked
+	// the sync that is not set up yet
+	suggest    app.SyncSuggestion
+	suggesting bool
+	repoInput  string // the repository in the field
+	settingUp  bool
+	syncing    bool   // the sync is running (the button for it was pressed)
+	syncNote   string // what it said
 }
 
 // checkGitHub looks at GitHub off the UI thread and shows what it found.
@@ -61,7 +68,11 @@ func (w *window) startLogin() {
 				w.gh.err = err.Error()
 			}
 			w.app.RequestUpdate()
-			w.checkGitHub()
+			if w.settings.Sync == "" {
+				w.suggestSync()
+			} else {
+				w.checkGitHub()
+			}
 		})
 	}()
 }
@@ -138,7 +149,29 @@ func (w *window) githubStatus() []ui.View {
 	if g.note != "" {
 		out = append(out, say(g.note, modern.Success))
 	}
+	if g.syncNote != "" {
+		out = append(out, say(g.syncNote, modern.Success))
+	}
+	buttons := w.statusButtons(c)
+	// one under the other: there can be four, and the dialog is not wide
+	for _, b := range buttons {
+		out = append(out, ui.HBox(b))
+	}
+	return out
+}
+
+// statusButtons are the buttons that go with what the check found, one under the other in the
+// dialog: sync now when it works, log in, install the app, create the repository, check again.
+func (w *window) statusButtons(c app.SyncCheck) []ui.View {
+	g := &w.gh
 	var buttons []ui.View
+	if (c.State == app.SyncReady || c.State == app.SyncFolder) && w.svc.SyncNow != nil {
+		label := "Sync now"
+		if g.syncing {
+			label = "Syncing ..."
+		}
+		buttons = append(buttons, ui.Button(label).Enabled(!g.syncing).OnClick(w.syncNow))
+	}
 	if c.CanLogin {
 		label := "Log in to GitHub"
 		if c.Refresh {
@@ -160,11 +193,7 @@ func (w *window) githubStatus() []ui.View {
 	if c.Problem() || g.err != "" {
 		buttons = append(buttons, ui.Button("Check again").OnClick(w.checkGitHub))
 	}
-	// one under the other: there can be four, and the dialog is not wide
-	for _, b := range buttons {
-		out = append(out, ui.HBox(b))
-	}
-	return out
+	return buttons
 }
 
 // loginWaiting is what the dialog shows while gh waits for the browser.

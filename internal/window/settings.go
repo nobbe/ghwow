@@ -32,8 +32,11 @@ func (w *window) openSettings() {
 	}
 	w.settingsOpen = true
 	w.gh = ghState{}
-	if err == nil && st.Sync != "" {
+	switch {
+	case err == nil && st.Sync != "":
 		w.checkGitHub()
+	case err == nil:
+		w.suggestSync()
 	}
 	w.app.RequestUpdate()
 }
@@ -67,25 +70,23 @@ func hint(text string) ui.View {
 }
 
 // dialogHeight is the most the settings dialog takes; the window is never lower than 420.
-const dialogHeight = 340
+const dialogHeight = 500
 
 // settingsDialog is the dialog the cog opens (closed, it shows nothing).
 func (w *window) settingsDialog() ui.View {
 	st := w.settings
-	body := []ui.View{
-		ui.Label("Settings"),
+	// The sync comes first: it is the one thing that needs doing, the rest are switches.
+	body := []ui.View{ui.Label("Settings")}
+	body = append(body, w.syncSection(st)...)
+	body = append(body,
 		wui.Switch("Update addons automatically").Checked(st.AutoUpdate).OnChange(func(on bool) {
 			w.change(func() error { return w.svc.SetAutoUpdate(on) }, func() { w.settings.AutoUpdate = on; w.autoUpdate = on })
 		}),
 		hint("The window always looks for updates when it opens. On: it also installs them then. Off: you press Update all."),
-	}
-	body = append(body,
 		wui.Switch("Update addons when Battle.net starts").Checked(st.UpdateOnLaunch).OnChange(func(on bool) {
 			w.change(func() error { return w.svc.SetUpdateOnLaunch(on) }, func() { w.settings.UpdateOnLaunch = on })
 		}),
 		hint("Applies when ghwow is running (this window or `ghwow watch`) and to the Lutris hook. Off: the addons are left as they are; only the settings are synced."),
-	)
-	body = append(body,
 		wui.Switch("Look for a newer ghwow").Checked(st.VersionCheck).OnChange(func(on bool) {
 			w.change(func() error { return w.svc.SetVersionCheck(on) }, func() {
 				w.settings.VersionCheck = on
@@ -97,18 +98,7 @@ func (w *window) settingsDialog() ui.View {
 		hint("Once a day ghwow asks GitHub for the newest release of ghwow and tells you at the top, with an Upgrade button. Nothing is installed until you press it, and nothing about you is sent."),
 	)
 	if st.Sync != "" {
-		body = append(body, hint("These two settings are kept the same on all your computers by the sync."))
-	}
-	if st.Sync == "" {
-		body = append(body, hint("Syncing is not set up. Run `ghwow sync setup --repo owner/name` to keep your addons and their settings the same on every computer."))
-	} else {
-		body = append(body,
-			wui.Switch("Sync the addons' own settings").Checked(st.SyncSettings).OnChange(func(on bool) {
-				w.change(func() error { return w.svc.SetSyncSettings(on) }, func() { w.settings.SyncSettings = on })
-			}),
-			hint("The saved settings of your addons (SavedVariables) go to "+st.Sync+" with the addon list. Off: only the list is synced."),
-		)
-		body = append(body, w.githubStatus()...)
+		body = append(body, hint("The two switches about updating addons are kept the same on all your computers by the sync."))
 	}
 	body = append(body, hint("ghwow "+w.ownVersion()))
 	if w.settingsErr != "" {
@@ -119,4 +109,20 @@ func (w *window) settingsDialog() ui.View {
 	closeRow := ui.HBox(ui.Button("Close").OnClick(w.closeSettings)).MainAlign(layout.MainEnd)
 	return wui.Dialog(ui.VBox(scroll, closeRow).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520).MaxHeight(dialogHeight)).Padding(24).
 		CloseOnOutside(true).OnCloseRequest(w.closeSettings).Opened(w.settingsOpen)
+}
+
+// syncSection is the part of the settings about the sync: the way to set it up when there is none,
+// and how it stands when there is.
+func (w *window) syncSection(st app.Settings) []ui.View {
+	if st.Sync == "" {
+		return append([]ui.View{ui.Label("Sync between your computers")}, w.syncSetupView()...)
+	}
+	out := []ui.View{
+		ui.Label("Sync between your computers"),
+		wui.Switch("Sync the addons' own settings").Checked(st.SyncSettings).OnChange(func(on bool) {
+			w.change(func() error { return w.svc.SetSyncSettings(on) }, func() { w.settings.SyncSettings = on })
+		}),
+		hint("The saved settings of your addons (SavedVariables) go to " + st.Sync + " with the addon list. Off: only the list is synced."),
+	}
+	return append(out, w.githubStatus()...)
 }

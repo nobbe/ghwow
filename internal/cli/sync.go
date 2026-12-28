@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"ghwow/internal/client"
 	"ghwow/internal/config"
@@ -285,4 +287,13 @@ func installedFolders(sess *install.Session) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// SyncNow does what `ghwow sync` does, for the window, and says in a few words what happened.
+func (a *App) SyncNow(ctx context.Context) (string, error) {
+	var buf bytes.Buffer
+	q := *a
+	q.Out, q.Err = &buf, &buf
+	err := q.syncRun(ctx, common{}, syncer.Options{Action: syncer.Action("sync")})
+	return strings.TrimSpace(buf.String()), err
 }
