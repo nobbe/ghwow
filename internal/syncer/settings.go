@@ -32,6 +32,7 @@ type SettingsResult struct {
 	RemoteWon   []string // changed on both sides, the other side's copy was newer: it replaced ours (backed up)
 	LocalWon    []string // changed on both sides, ours was newer: it went out
 	Skipped     string   // why nothing was written here, if so
+	TooBig      []string // files left out because they are over MaxSyncFile, with their sizes
 }
 
 // plan is the decision about each settings file.
@@ -92,6 +93,7 @@ func bundleName(prefix, flavor string) string { return prefix + "." + flavor + "
 // Settings syncs the SavedVariables of the addons in spec.
 func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, opt SettingsOptions) (SettingsResult, error) {
 	res := SettingsResult{File: bundleName(spec.Prefix, spec.Flavor), Where: tr.Where()}
+	spec.TooBig = map[string]int64{}
 	accounts, local, err := spec.here()
 	if err != nil && !errors.Is(err, ErrNoAccount) {
 		return res, err
@@ -102,6 +104,7 @@ func Settings(ctx context.Context, tr Transport, store *state.Store, spec Spec, 
 		return res, err
 	}
 	normalize(remote, accounts)
+	res.TooBig = leaveOutBig(spec.TooBig, remote)
 	baseKey := spec.Prefix + "/" + spec.Flavor
 	base, err := store.SettingsBase(baseKey)
 	if err != nil {
@@ -263,4 +266,38 @@ func ensurePrivate(ctx context.Context, tr Transport, opt SettingsOptions) error
 		return fmt.Errorf("%s is not private, so the settings (account and character names, addon data) were not uploaded; make the repository private or run `ghwow sync --allow-public`", tr.Where())
 	}
 	return nil
+}
+
+// leaveOutBig takes the settings files that are too big out of what the sync looks at: the ones
+// here (they stay as they are, nothing is pulled over them) and the ones in the bundle (they are
+// not pulled, and are left out when the bundle is written again). It answers with a line each.
+func leaveOutBig(here map[string]int64, remote map[string]file) []string {
+	sizes := map[string]int64{}
+	for k, n := range here {
+		sizes[k] = n
+		delete(remote, k)
+	}
+	for k, f := range remote {
+		if len(f.Data) > MaxSyncFile {
+			sizes[k] = int64(len(f.Data))
+			delete(remote, k)
+		}
+	}
+	var out []string
+	for _, k := range sortedKeys(keysOf(sizes)) {
+		name := k
+		if _, p, ok := splitAccount(k); ok {
+			name = p
+		}
+		out = append(out, fmt.Sprintf("%s (%.1f MB)", name, float64(sizes[k])/1e6))
+	}
+	return out
+}
+
+func keysOf(m map[string]int64) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
 }

@@ -435,3 +435,43 @@ func TestReadSVNeverReadsAFileForAnInvalidName(t *testing.T) {
 		t.Errorf("a valid name is read: %v %v", ok, err)
 	}
 }
+
+func TestAFileOverTheLimitIsLeftOutOnBothSides(t *testing.T) {
+	tr := &Dir{Path: t.TempDir()}
+	big := strings.Repeat("x", MaxSyncFile+1)
+	a, b := newMachine(t, "Details", "DBM"), newMachine(t, "Details", "DBM")
+	a.write("SavedVariables/DBM.lua", "DBM = {1}\n", 1000)
+	a.write("SavedVariables/Details.lua", "small at first", 1000)
+	a.sync(tr, nil) // both go up while Details is still small
+	// Details grows over the limit here: it stays as it is, and the old copy is not pulled over it
+	a.write("SavedVariables/Details.lua", big, 2000)
+	a.write("SavedVariables/DBM.lua", "DBM = {2}\n", 2000)
+	r := a.sync(tr, nil)
+	if len(r.TooBig) != 1 || !strings.HasPrefix(r.TooBig[0], "account/Details.lua (") {
+		t.Fatalf("%+v", r)
+	}
+	if a.read("SavedVariables/Details.lua") != big || strings.Join(r.Pushed, ",") != "acct/de05d0472ebbabc9/account/DBM.lua" {
+		t.Fatalf("%+v", r)
+	}
+	// the bundle no longer holds Details, so another machine does not get the old copy
+	data, _, _, _ := tr.Get(context.Background(), "p.forever.settings.json")
+	if strings.Contains(string(data), "Details") || !strings.Contains(string(data), "DBM = {2}") {
+		t.Fatalf("%s", data)
+	}
+	b.write("SavedVariables/DBM.lua", "old", 500)
+	if r := b.sync(tr, nil); len(r.TooBig) != 0 || b.read("SavedVariables/Details.lua") != "<missing>" {
+		t.Fatalf("%+v", r)
+	}
+	// a file that is too big in the bundle (another version let it up) is not pulled either
+	path, _ := os.ReadFile(filepath.Join(tr.Path, "p.forever.settings.json"))
+	_ = path
+	files, _ := decodeBundle(path)
+	files["acct/de05d0472ebbabc9/account/Details.lua"] = file{3000, []byte(big)}
+	enc, _ := encodeBundle("forever", files)
+	os.WriteFile(filepath.Join(tr.Path, "p.forever.settings.json"), enc, 0o644)
+	c := newMachine(t, "Details", "DBM")
+	c.write("SavedVariables/DBM.lua", "x", 4000)
+	if r := c.sync(tr, nil); len(r.TooBig) != 1 || c.read("SavedVariables/Details.lua") != "<missing>" {
+		t.Fatalf("%+v", r)
+	}
+}

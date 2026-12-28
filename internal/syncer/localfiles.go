@@ -16,6 +16,9 @@ type Spec struct {
 	Prefix, Flavor string
 	WTF            string   // the client's WTF folder
 	Folders        []string // the installed addon folders; each may have a <folder>.lua of settings
+	// TooBig, if set, is filled with the settings files here that are over MaxSyncFile and so left
+	// out: their path, and their size.
+	TooBig map[string]int64
 }
 
 // ErrNoAccount says the client has not been logged in to yet, so there is nowhere to put settings.
@@ -104,6 +107,10 @@ func (s Spec) collect(name string, out map[string]file) error {
 // collectIn reads the settings files of the spec's addons from one SavedVariables folder.
 func (s Spec) collectIn(out map[string]file, dir, keyPrefix string) error {
 	for _, f := range s.Folders {
+		if st, err := os.Stat(filepath.Join(dir, f+".lua")); err == nil && st.Size() > MaxSyncFile && s.TooBig != nil {
+			s.TooBig[keyPrefix+f+".lua"] = st.Size()
+			continue
+		}
 		fl, ok, err := readSV(filepath.Join(dir, f+".lua"), keyPrefix+f+".lua")
 		if err != nil {
 			return err

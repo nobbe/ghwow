@@ -258,6 +258,9 @@ func (a *App) printSettings(spec syncer.Spec, res syncer.SettingsResult, opt syn
 	for _, k := range res.LocalWon {
 		fmt.Fprintf(a.Out, "  changed on both sides, yours is newer and was sent: %s\n", k)
 	}
+	for _, k := range res.TooBig {
+		fmt.Fprintf(a.Out, "  too big to sync (over %d MB), left out: %s\n", syncer.MaxSyncFile/1_000_000, k)
+	}
 	if res.Skipped != "" {
 		fmt.Fprintf(a.Out, "  not written here: %s\n", res.Skipped)
 	}

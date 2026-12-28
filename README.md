@@ -106,6 +106,10 @@ uses, the prefix shares that one (it writes `sync_name = "battlenet"` under `[[p
 sync, in the hooks, and when the window opens. With several lists to choose from it does nothing:
 set `sync_name` yourself.
 
+Settings files over 2 MB (the big databases of addons like Details) are not synced: GitHub refuses
+big files, and one of them would stop all the others. `ghwow sync` says which were left out; the file
+stays as it is on each computer.
+
 Every account folder of a client (`WTF/Account/...`) is synced, side by side (the sync target holds a hash of the folder name, not the name), and each goes to the
 account folder of the same name on your other computers (Blizzard names them alike on all of them).
 An account folder a computer does not have is skipped there. Settings that an older ghwow sent,

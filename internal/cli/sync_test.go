@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"ghwow/internal/syncer"
 	"time"
 
 	"ghwow/internal/config"
@@ -320,5 +321,19 @@ func TestSyncNowWaitsForAnotherRunAndGivesUp(t *testing.T) {
 	unlock()
 	if out, err := w.app.SyncNow(context.Background()); err != nil {
 		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestABigSettingsFileIsLeftOutAndSaid(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "remote")
+	a := newWorld(t, onePrefixOneClient)
+	a.must("sync", "setup", "--dir", remote)
+	a.must("update")
+	os.MkdirAll(filepath.Dir(a.svFile("x")), 0o755)
+	os.WriteFile(a.svFile("Main.lua"), []byte(strings.Repeat("x", syncer.MaxSyncFile+1)), 0o644)
+	a.must("sync")
+	contains(t, a.out.String(), "too big to sync (over 2 MB), left out: account/Main.lua (")
+	if b, _ := os.ReadFile(filepath.Join(remote, "p1.forever.settings.json")); strings.Contains(string(b), "xxxx") {
+		t.Fatal("the big file was sent")
 	}
 }

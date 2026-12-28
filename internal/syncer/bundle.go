@@ -18,6 +18,9 @@ import (
 const (
 	MaxBundle = 50_000_000
 	MaxFile   = 20_000_000
+	// MaxSyncFile is the size from which a settings file is not synced (the big databases of addons
+	// like Details): GitHub refuses big files, and one of them would stop all the others.
+	MaxSyncFile = 2_000_000
 )
 
 // A settings path is "account/NAME.lua" or "char/SERVER/CHARACTER/NAME.lua".
