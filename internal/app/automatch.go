@@ -63,7 +63,7 @@ func (s *Service) AutoMatch(ctx context.Context, key string) (AutoMatched, error
 			break
 		}
 		k := key + "|" + r.Repo
-		if !r.Local || r.Repo == "" || taken[strings.ToLower(r.Repo)] || !s.dueForMatch(k) {
+		if !r.Local || r.OtherVersion || r.Repo == "" || taken[strings.ToLower(r.Repo)] || !s.dueForMatch(k) {
 			continue
 		}
 		if err := s.settle(ctx, key, r, rows, taken, &out); err != nil {

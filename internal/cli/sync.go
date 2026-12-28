@@ -208,7 +208,7 @@ func (a *App) settingsSpecs(p *config.Prefix) ([]syncer.Spec, error) {
 		if err != nil {
 			return nil, err
 		}
-		specs = append(specs, syncer.Spec{Prefix: p.Name, Flavor: v.Flavor, WTF: wtfDir(v.AddonsDir), Folders: settingsFolders(v.AddonsDir, sess)})
+		specs = append(specs, syncer.Spec{Prefix: p.SyncKey(), Flavor: v.Flavor, WTF: wtfDir(v.AddonsDir), Folders: settingsFolders(v.AddonsDir, sess)})
 	}
 	return specs, nil
 }

@@ -31,12 +31,30 @@ func (s Sync) SyncsSettings() bool { return s.Settings == nil || *s.Settings }
 // IsZero reports whether no sync is set up.
 func (s Sync) IsZero() bool { return s == Sync{} }
 
+// SyncKey is the name the prefix has in the sync target.
+func (p *Prefix) SyncKey() string {
+	if p.SyncName != "" {
+		return p.SyncName
+	}
+	return p.Name
+}
+
+// ValidSyncName says whether a name can name a file in the sync target.
+func ValidSyncName(n string) bool {
+	return n != "" && len(n) <= 60 && !strings.HasPrefix(n, ".") && !strings.ContainsAny(n, "/\\:\x00\n\r\"")
+}
+
 // Prefix is one Wine/Proton prefix. Its addon list is shared by all of its clients.
 type Prefix struct {
-	Name    string
-	Lutris  Lutris
-	Clients []*Client
-	Addons  []Addon
+	Name string
+	// SyncName is the name the prefix has in the sync target, when that is not Name. The sync keeps
+	// one list per name, so two computers whose prefixes are called differently ("battlenet" on one,
+	// "default" on the other) share a list by giving both the same SyncName. Name itself is not
+	// changed: the state of the installed addons is kept under it.
+	SyncName string
+	Lutris   Lutris
+	Clients  []*Client
+	Addons   []Addon
 }
 
 // Lutris holds the settings of the Lutris pre-launch hook. A nil pointer means "not set".

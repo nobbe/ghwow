@@ -100,6 +100,12 @@ func parsePrefix(v any) (*Prefix, error) {
 		return nil, errors.New("every [[prefix]] needs a unique name")
 	}
 	p := &Prefix{Name: name}
+	if sn, has := t["sync_name"].(string); has {
+		if !ValidSyncName(sn) {
+			return nil, fmt.Errorf("prefix %q: %q cannot be a sync name", name, sn)
+		}
+		p.SyncName = sn
+	}
 	var err error
 	if p.Lutris, err = parseLutris(t["lutris"]); err != nil {
 		return nil, fmt.Errorf("prefix %q: %w", name, err)

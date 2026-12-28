@@ -97,6 +97,13 @@ func TocRequires(fields map[string]string) []string {
 
 // tocMeta reads all .toc files of an addon folder: the Interface numbers they list and the names
 // of the addons they depend on.
+// FitsClient says whether the .toc files in an addon folder list the client's Interface number, or
+// list none at all (then nothing says it does not fit).
+func FitsClient(folder string, iface int) bool {
+	nums, _ := tocMeta(folder)
+	return len(nums) == 0 || nums[iface]
+}
+
 func tocMeta(folder string) (nums map[int]bool, deps map[string]bool) {
 	nums, deps = map[int]bool{}, map[string]bool{}
 	entries, err := os.ReadDir(folder)

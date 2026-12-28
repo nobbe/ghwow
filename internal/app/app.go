@@ -102,6 +102,7 @@ type Row struct {
 	Folders           []string
 	Guess             string // a local addon: the GitHub repository its .toc points to, if any (a guess)
 	Local             bool   // not from GitHub: Repo is the folder's name, which no repository has (they have an owner/)
+	OtherVersion      bool   // a local addon whose .toc does not list this client's Interface number
 	Err               string
 	Details                    // what the installed addon's own .toc says
 	Needs             []string // repos of the list that this addon cannot work without (see fillNeeds)
@@ -127,6 +128,9 @@ func (r Row) Text() string {
 	case Failed:
 		return "error: " + r.Err
 	case LocalOnly:
+		if r.OtherVersion {
+			return "not for this client"
+		}
 		return "no GitHub source known"
 	}
 	return "not checked"
@@ -175,7 +179,7 @@ func rowFromState(a config.Addon, sess *install.Session, addonsDir string) Row {
 }
 
 // localRows are the addons in the AddOns folder that ghwow did not install, one per folder.
-func localRows(addonsDir string, sess *install.Session) []Row {
+func localRows(addonsDir string, iface int, sess *install.Session) []Row {
 	var managed []string
 	for _, e := range sess.Entries() {
 		managed = append(managed, e.Folders...)
@@ -183,7 +187,10 @@ func localRows(addonsDir string, sess *install.Session) []Row {
 	var rows []Row
 	for _, f := range install.LocalFolders(addonsDir, managed) {
 		d := localDetails(addonsDir, []string{f})
-		rows = append(rows, Row{Repo: f, Mode: "local", Installed: d.Version, Kind: LocalOnly, Local: true, Folders: []string{f}, Details: d, Guess: guessOf(addonsDir, f)})
+		// a folder that is there but made for another version of the game (an addon for Midnight in
+		// a Classic client): it is not touched, but it is said
+		other := iface != 0 && !install.FitsClient(filepath.Join(addonsDir, f), iface)
+		rows = append(rows, Row{Repo: f, Mode: "local", Installed: d.Version, Kind: LocalOnly, Local: true, Folders: []string{f}, Details: d, Guess: guessOf(addonsDir, f), OtherVersion: other})
 	}
 	return rows
 }
@@ -199,7 +206,7 @@ func (s *Service) Rows(key string) ([]Row, error) {
 	for i, a := range addons {
 		rows[i] = rowFromState(a, t.sess, t.view.AddonsDir)
 	}
-	rows = append(rows, localRows(t.view.AddonsDir, t.sess)...)
+	rows = append(rows, localRows(t.view.AddonsDir, t.view.Interface, t.sess)...)
 	fillNeeds(rows, t.view.AddonsDir)
 	return rows, nil
 }
@@ -229,7 +236,7 @@ func (s *Service) Check(ctx context.Context, key string) ([]Row, error) {
 		}()
 	}
 	wg.Wait()
-	rows = append(rows, localRows(t.view.AddonsDir, t.sess)...)
+	rows = append(rows, localRows(t.view.AddonsDir, t.view.Interface, t.sess)...)
 	fillNeeds(rows, t.view.AddonsDir)
 	return rows, ctx.Err()
 }

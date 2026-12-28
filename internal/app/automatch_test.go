@@ -226,3 +226,33 @@ func TestAutoMatchBringsTheOtherModulesOfTheSameRepositoryAlong(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestALocalAddonForAnotherVersionIsSaidSoAndLeftAlone(t *testing.T) {
+	e := newEnv(t) // the client is 16001
+	e.finding()
+	e.s.Finder = searchable{&finder{stars: map[string]int{"o/new": 40}}}
+	e.s.Whence = func(context.Context) string { return "gh" }
+	e.localAddon("Fits", "## Title: a\n## Interface: 11508, 16001\n")
+	e.localAddon("NoNumber", "## Title: b\n")
+	e.localAddon("Midnight", "## Title: c\n## Interface: 120100, 120105\n## X-Website: https://github.com/o/new\n")
+	rows, err := e.s.Rows("p/forever")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rows {
+		if r.Local {
+			got[r.Repo] = r.Text()
+		}
+	}
+	if got["Fits"] != "no GitHub source known" || got["NoNumber"] != "no GitHub source known" || got["Midnight"] != "not for this client" {
+		t.Fatalf("%v", got)
+	}
+	// it is not matched to a repository either
+	if res, err := e.s.AutoMatch(context.Background(), "p/forever"); err != nil || len(res.Added) != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if e.s.dueForMatch("p/forever|Midnight") == false {
+		t.Error("an addon for another version is not looked into")
+	}
+}

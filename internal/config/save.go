@@ -38,6 +38,9 @@ func Marshal(r *Root) []byte {
 	for _, p := range r.Prefixes {
 		line("[[prefix]]")
 		line("name = %s", quote(p.Name))
+		if p.SyncName != "" {
+			line("sync_name = %s", quote(p.SyncName))
+		}
 		line("")
 		writeLutris(&b, p.Lutris)
 		for _, c := range p.Clients {

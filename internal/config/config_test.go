@@ -305,3 +305,28 @@ func TestAddClient(t *testing.T) {
 		t.Errorf("a new prefix: %v", err)
 	}
 }
+
+func TestSyncNameOfAPrefixIsKeptAndChecked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "addons.toml")
+	text := "[[prefix]]\nname = \"default\"\nsync_name = \"battlenet\"\n\n[[prefix.client]]\nname = \"retail\"\naddons_dir = \"/g/_retail_/Interface/AddOns\"\n"
+	os.WriteFile(path, []byte(text), 0o644)
+	root, err := Load(path)
+	if err != nil || root.Prefixes[0].SyncKey() != "battlenet" || root.Prefixes[0].Name != "default" {
+		t.Fatalf("%v", err)
+	}
+	if err := Save(path, root); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `sync_name = "battlenet"`) {
+		t.Errorf("%s", b)
+	}
+	if (&Prefix{Name: "x"}).SyncKey() != "x" {
+		t.Error("without a sync name, the name is used")
+	}
+	for _, bad := range []string{"../x", "a/b", ".hidden", ""} {
+		os.WriteFile(path, []byte(strings.Replace(text, "battlenet", bad, 1)), 0o644)
+		if _, err := Load(path); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}

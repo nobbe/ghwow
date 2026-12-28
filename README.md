@@ -98,6 +98,10 @@ ghwow sync setup --repo OWNER/NAME     # or --dir FOLDER
 ghwow sync
 ```
 
+The sync keeps one list per prefix, under the prefix's name. If the prefixes of two computers are
+called differently (`battlenet` on one, `default` on the other), give both the same name for the
+sync, without renaming anything else: `sync_name = "battlenet"` under `[[prefix]]` in `addons.toml`.
+
 Every account folder of a client (`WTF/Account/...`) is synced, side by side (the sync target holds a hash of the folder name, not the name), and each goes to the
 account folder of the same name on your other computers (Blizzard names them alike on all of them).
 An account folder a computer does not have is skipped there. Settings that an older ghwow sent,

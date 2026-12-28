@@ -65,7 +65,7 @@ type Result struct {
 // List syncs one prefix's addon list. It changes p.Addons (and sets Dirty) but does not save the
 // config; the caller does.
 func List(ctx context.Context, tr Transport, store *state.Store, p *config.Prefix, ap Applier, opt Options) (Result, error) {
-	res := Result{Prefix: p.Name, File: p.Name + ".json", Where: tr.Where(), Failed: map[string]error{}}
+	res := Result{Prefix: p.Name, File: p.SyncKey() + ".json", Where: tr.Where(), Failed: map[string]error{}}
 	base, err := store.SyncBase(p.Name)
 	if err != nil {
 		return res, err
@@ -87,7 +87,7 @@ func List(ctx context.Context, tr Transport, store *state.Store, p *config.Prefi
 		pruned = pull(ctx, p, ap, &res, opt)
 	}
 	if opt.pushes() && res.WillPush {
-		if err := pushList(ctx, tr, res.File, token, p.Name, opt.Host, merged); err != nil {
+		if err := pushList(ctx, tr, res.File, token, p.SyncKey(), opt.Host, merged); err != nil {
 			return res, err
 		}
 		res.Pushed, remote = true, merged
