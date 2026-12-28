@@ -41,11 +41,6 @@ func Ensure(dataHome, exe string) error {
 			return err
 		}
 	}
-	// Earlier versions installed a scalable SVG; the theme would keep preferring it to the PNGs.
-	old := filepath.Join(dataHome, "icons", "hicolor", "scalable", "apps", ID+".svg")
-	if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
-		return err
-	}
 	return nil
 }
 
@@ -57,6 +52,8 @@ type file struct {
 func files(dataHome, exe string) []file {
 	theme := filepath.Join(dataHome, "icons", "hicolor")
 	out := []file{{filepath.Join(dataHome, "applications", ID+".desktop"), []byte(entry(exe))}}
+	// Some panels only look in "scalable" for the icon, so the PNG is wrapped in an SVG there.
+	out = append(out, file{filepath.Join(theme, "scalable", "apps", ID+".svg"), mustRead("icons/icon.svg")})
 	for _, n := range sizes {
 		dir := fmt.Sprintf("%dx%d", n, n)
 		out = append(out, file{filepath.Join(theme, dir, "apps", ID+".png"), mustRead(fmt.Sprintf("icons/%d.png", n))})
