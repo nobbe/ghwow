@@ -90,6 +90,9 @@ type Created struct {
 	Name     string `json:"name"`
 	HTMLURL  string `json:"html_url"`
 	ClientID string `json:"client_id"`
+	Owner    struct {
+		Login string `json:"login"`
+	} `json:"owner"`
 }
 
 // convert trades the code that GitHub sent back for the app.
@@ -138,7 +141,20 @@ func register(ctx context.Context, o Options, ln net.Listener, open func(url str
 	if err != nil {
 		return Created{}, err
 	}
-	base := "http://" + ln.Addr().String()
+	// The page that holds the state is only at an address nobody can guess, and only the browser
+	// that opened it (it gets a cookie there) can answer: another web page, even one that reaches
+	// 127.0.0.1 through DNS tricks, can neither read the state nor use the callback.
+	token, err := newState()
+	if err != nil {
+		return Created{}, err
+	}
+	secret, err := newState()
+	if err != nil {
+		return Created{}, err
+	}
+	host := ln.Addr().String()
+	base := "http://" + host
+	startPath := "/start/" + token
 	m, err := manifest(o, base+"/callback")
 	if err != nil {
 		return Created{}, err
@@ -154,16 +170,15 @@ func register(ctx context.Context, o Options, ln net.Listener, open func(url str
 	got := make(chan Created, 1)
 	failed := make(chan error, 1)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
+	mux.HandleFunc(startPath, func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "ghwow-ghapp", Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Write(page)
 	})
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("state") != state || r.URL.Query().Get("code") == "" {
+		cookie, err := r.Cookie("ghwow-ghapp")
+		if err != nil || cookie.Value != secret || r.URL.Query().Get("state") != state || r.URL.Query().Get("code") == "" {
 			http.Error(w, "this is not the answer to the registration that was started", http.StatusBadRequest)
 			return
 		}
@@ -176,12 +191,21 @@ func register(ctx context.Context, o Options, ln net.Listener, open func(url str
 		fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><p>The app %s is registered. You can close this page and go back to the terminal.", template.HTMLEscapeString(c.Name))
 		got <- c
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	// only requests that were really sent to this address (not to a name that points here)
+	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "wrong host", http.StatusMisdirectedRequest)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	srv := &http.Server{Handler: guarded, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
 	defer srv.Close()
-	fmt.Fprintf(out, "Open %s in your browser (it should open by itself), and confirm the app on GitHub.\n", base+"/")
+	start := base + startPath
+	fmt.Fprintf(out, "Open %s in your browser (it should open by itself), and confirm the app on GitHub.\n", start)
 	if open != nil {
-		open(base + "/")
+		open(start)
 	}
 	select {
 	case c := <-got:
@@ -196,7 +220,7 @@ func register(ctx context.Context, o Options, ln net.Listener, open func(url str
 // next says what is left to do by hand.
 func next(c Created, o Options) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nThe GitHub App %q is registered.\n  client id: %s\n  settings:  %s\n\n", c.Name, c.ClientID, o.github()+"/settings/apps/"+c.Slug)
+	fmt.Fprintf(&b, "\nThe GitHub App %q is registered.\n  owner:     %s (check that this is you)\n  client id: %s\n  settings:  %s\n\n", c.Name, c.Owner.Login, c.ClientID, o.github()+"/settings/apps/"+c.Slug)
 	b.WriteString("What is left:\n")
 	b.WriteString("  1. Open the settings page above and tick \"Enable Device Flow\" (the manifest cannot do it).\n")
 	b.WriteString("  2. On the same page, under \"Private keys\" and \"Client secrets\": ghwow uses neither, and\n     they were not kept; delete any that you do not want to exist.\n")

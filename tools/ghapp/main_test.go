@@ -3,26 +3,24 @@ package main
 import (
 	"bytes"
 	"io"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
 // browse plays the browser: it fetches the page, and answers like GitHub does after the confirmation.
-func browse(base string) func(string) {
+func browse() func(string) {
 	return func(u string) {
 		go func() {
-			page, err := http.Get(u)
+			b := browser()
+			r, err := b.Get(u)
 			if err != nil {
 				return
 			}
-			body, _ := io.ReadAll(page.Body)
-			page.Body.Close()
-			s := string(body)
-			state := s[strings.Index(s, "state=")+6:]
-			state = state[:strings.Index(state, `"`)]
-			http.Get(u + "callback?code=c&state=" + state)
+			body, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			base := u[:strings.Index(u, "/start/")]
+			b.Get(base + "/callback?code=c&state=" + stateOf(string(body)))
 		}()
 	}
 }
@@ -30,7 +28,7 @@ func browse(base string) func(string) {
 func TestRunRegistersAndSaysWhatIsLeft(t *testing.T) {
 	srv, _ := fakeGitHub(t, 201)
 	var out, errOut bytes.Buffer
-	code := run([]string{"-name", "mine", "-starring"}, &out, &errOut, browse(""), Options{API: srv.URL}, 10*time.Second)
+	code := run([]string{"-name", "mine", "-starring"}, &out, &errOut, browse(), Options{API: srv.URL}, 10*time.Second)
 	if code != 0 || !strings.Contains(out.String(), "Iv1.abc") || !strings.Contains(out.String(), "Enable Device Flow") {
 		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errOut.String())
 	}

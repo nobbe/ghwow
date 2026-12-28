@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func fakeGitHub(t *testing.T, status int) (*httptest.Server, *string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path = r.Method + " " + r.URL.Path
 		w.WriteHeader(status)
-		io.WriteString(w, `{"id":7,"slug":"ghwow","name":"ghwow","html_url":"https://github.com/apps/ghwow","client_id":"Iv1.abc","client_secret":"SECRET","pem":"PRIVATE KEY","webhook_secret":"W"}`)
+		io.WriteString(w, `{"id":7,"slug":"ghwow","name":"ghwow","html_url":"https://github.com/apps/ghwow","client_id":"Iv1.abc","owner":{"login":"nobbe"},"client_secret":"SECRET","pem":"PRIVATE KEY","webhook_secret":"W"}`)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &path
@@ -93,6 +94,27 @@ func listener(t *testing.T) net.Listener {
 	return ln
 }
 
+// browser is a client that keeps cookies, like a browser.
+func browser() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar}
+}
+
+func stateOf(page string) string {
+	state := page[strings.Index(page, "state=")+6:]
+	return state[:strings.Index(state, `"`)]
+}
+
+func get(t *testing.T, c *http.Client, u string) (int, string) {
+	r, err := c.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	return r.StatusCode, string(b)
+}
+
 func TestRegisterFlow(t *testing.T) {
 	srv, _ := fakeGitHub(t, 201)
 	ln := listener(t)
@@ -107,39 +129,50 @@ func TestRegisterFlow(t *testing.T) {
 		c, err := register(context.Background(), Options{Name: "ghwow", Homepage: "https://h", API: srv.URL, Org: "an org"}, ln, func(u string) { opened <- u }, &out)
 		done <- result{c, err}
 	}()
-	base := <-opened
+	start := <-opened
+	base := "http://" + ln.Addr().String()
+	if !strings.HasPrefix(start, base+"/start/") || len(start) < len(base)+len("/start/")+32 {
+		t.Fatalf("the address to open is guessable: %s", start)
+	}
+	// nothing else serves the page, and nothing is served to a name that only points here
+	if code, _ := get(t, browser(), base+"/"); code != 404 {
+		t.Errorf("/ answered %d", code)
+	}
+	req, _ := http.NewRequest("GET", start, nil)
+	req.Host = "evil.example"
+	if r, err := http.DefaultClient.Do(req); err != nil || r.StatusCode != http.StatusMisdirectedRequest {
+		t.Errorf("a request for another host was served: %v %v", err, r)
+	}
 	// the page the browser opens posts the manifest to GitHub, with the state
-	page, _ := http.Get(base)
-	body, _ := io.ReadAll(page.Body)
-	page.Body.Close()
-	s := string(body)
-	if !strings.Contains(s, "https://github.com/organizations/an%20org/settings/apps/new?state=") {
-		t.Fatalf("form: %s", s)
+	b := browser()
+	code, s := get(t, b, start)
+	if code != 200 || !strings.Contains(s, "https://github.com/organizations/an%20org/settings/apps/new?state=") {
+		t.Fatalf("form: %d %s", code, s)
 	}
-	state := s[strings.Index(s, "state=")+6:]
-	state = state[:strings.Index(state, `"`)]
-	if r, _ := http.Get(base + "nothing"); r.StatusCode != 404 {
-		t.Errorf("an unknown page answered %d", r.StatusCode)
-	}
-	// a callback that is not ours is refused, and does not end the flow
+	state := stateOf(s)
+	// a callback that is not ours is refused, and does not end the flow: wrong state, no code, no
+	// state, and the right state from somebody who never opened the page (no cookie)
 	for _, q := range []string{"callback?code=c&state=wrong", "callback?state=" + state, "callback"} {
-		if r, _ := http.Get(base + q); r.StatusCode != 400 {
-			t.Errorf("%s answered %d", q, r.StatusCode)
+		if code, _ := get(t, b, base+"/"+q); code != 400 {
+			t.Errorf("%s answered %d", q, code)
 		}
+	}
+	if code, _ := get(t, browser(), base+"/callback?code=c&state="+state); code != 400 {
+		t.Errorf("a callback without the cookie answered %d", code)
 	}
 	select {
 	case r := <-done:
 		t.Fatalf("ended early: %+v", r)
 	default:
 	}
-	if r, _ := http.Get(base + "callback?code=c&state=" + state); r.StatusCode != 200 {
-		t.Fatalf("the real callback answered %d", r.StatusCode)
+	if code, _ := get(t, b, base+"/callback?code=c&state="+state); code != 200 {
+		t.Fatalf("the real callback answered %d", code)
 	}
 	r := <-done
-	if r.err != nil || r.c.ClientID != "Iv1.abc" {
+	if r.err != nil || r.c.ClientID != "Iv1.abc" || r.c.Owner.Login != "nobbe" {
 		t.Fatalf("%+v", r)
 	}
-	if !strings.Contains(out.String(), base) {
+	if !strings.Contains(out.String(), start) {
 		t.Errorf("the address was not printed: %s", out.String())
 	}
 }
@@ -153,13 +186,10 @@ func TestRegisterFailsWhenGitHubRefusesAndWhenNobodyComes(t *testing.T) {
 		_, err := register(context.Background(), Options{API: srv.URL}, ln, func(u string) { opened <- u }, io.Discard)
 		errc <- err
 	}()
-	base := <-opened
-	page, _ := http.Get(base)
-	body, _ := io.ReadAll(page.Body)
-	page.Body.Close()
-	state := string(body)[strings.Index(string(body), "state=")+6:]
-	state = state[:strings.Index(state, `"`)]
-	http.Get(base + "callback?code=c&state=" + state)
+	start := <-opened
+	b := browser()
+	_, s := get(t, b, start)
+	get(t, b, "http://"+ln.Addr().String()+"/callback?code=c&state="+stateOf(s))
 	if err := <-errc; err == nil {
 		t.Fatal("a refusal from GitHub was not reported")
 	}
@@ -172,8 +202,10 @@ func TestRegisterFailsWhenGitHubRefusesAndWhenNobodyComes(t *testing.T) {
 }
 
 func TestNextSaysWhatIsLeft(t *testing.T) {
-	s := next(Created{Name: "ghwow", Slug: "ghwow-app", ClientID: "Iv1.abc"}, Options{})
-	for _, want := range []string{"Iv1.abc", "Enable Device Flow", "DeviceClientID", "https://github.com/apps/ghwow-app/installations/new", "settings/apps/ghwow-app"} {
+	c := Created{Name: "ghwow", Slug: "ghwow-app", ClientID: "Iv1.abc"}
+	c.Owner.Login = "nobbe"
+	s := next(c, Options{})
+	for _, want := range []string{"nobbe", "Iv1.abc", "Enable Device Flow", "DeviceClientID", "https://github.com/apps/ghwow-app/installations/new", "settings/apps/ghwow-app"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("lacks %q:\n%s", want, s)
 		}
