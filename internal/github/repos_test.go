@@ -271,3 +271,20 @@ func TestSearchAndInspectCalls(t *testing.T) {
 		t.Fatal("starred list error")
 	}
 }
+
+func TestRawFileHasASmallLimit(t *testing.T) {
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/big.toc") {
+			w.Write(make([]byte, maxRawFile+1))
+			return
+		}
+		io.WriteString(w, "## Interface: 16001\n")
+	}, "")
+	ctx := context.Background()
+	if b, err := c.RawFile(ctx, "o/n", "A/A.toc", "main"); err != nil || !strings.Contains(string(b), "16001") {
+		t.Fatalf("%q %v", b, err)
+	}
+	if _, err := c.RawFile(ctx, "o/n", "A/big.toc", "main"); err == nil || !strings.Contains(err.Error(), "larger") {
+		t.Fatalf("a file over the limit is refused: %v", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"ghwow/internal/cache"
 	"ghwow/internal/client"
@@ -37,7 +38,7 @@ func (a *App) cmdSearch(ctx context.Context, args []string) error {
 	fs.BoolVar(&o.showAll, "show-all", false, "also list repositories with no addon for this client")
 	fs.BoolVar(&o.refresh, "refresh", false, "search again instead of using what was found lately")
 	fs.IntVar(&o.iface, "interface", 0, "look for this Interface number instead of the client's")
-	fs.StringVar(&o.install, "install", "", "add these results, e.g. 1,3")
+	fs.StringVar(&o.install, "install", "", "add these results: numbers from the list, or owner/name (e.g. 1,3)")
 	words, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -148,6 +149,18 @@ func truncate(s string, n int) string {
 	return s
 }
 
+// clean is a text from GitHub made safe to print: anything that is not a printable character (a
+// terminal control sequence, a line break, a direction mark) is dropped, so that a repository's
+// description cannot write on the terminal.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == ' ' || unicode.IsPrint(r) && !unicode.Is(unicode.Bidi_Control, r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
 func (a *App) printSearch(shown []search.Info, have []config.Addon, starred map[string]bool, iface int) {
 	fmt.Fprintf(a.Out, "%2s  %-38s %6s  %-10s %-8s %s\n", "#", "repo", "stars", "interface", "install", "description")
 	for n, i := range shown {
@@ -165,11 +178,11 @@ func (a *App) printSearch(shown []search.Info, have []config.Addon, starred map[
 		case i.Archived:
 			flag = "  [archived]"
 		}
-		fmt.Fprintf(a.Out, "%2d  %-38s %5d%s  %-10s %-8s %s%s\n", n+1, truncate(i.Repo, 38), i.Stars, mark, ifaceLabel(i, iface), i.Mode, truncate(i.Desc, 60), flag)
+		fmt.Fprintf(a.Out, "%2d  %-38s %5d%s  %-10s %-8s %s%s\n", n+1, truncate(clean(i.Repo), 38), i.Stars, mark, ifaceLabel(i, iface), clean(i.Mode), truncate(clean(i.Desc), 60), flag)
 		if len(i.Subdirs) > 1 {
 			names := make([]string, len(i.Subdirs))
 			for k, d := range i.Subdirs {
-				names[k] = d[strings.LastIndex(d, "/")+1:]
+				names[k] = clean(d[strings.LastIndex(d, "/")+1:])
 			}
 			fmt.Fprintf(a.Out, "      modules for this client: %s\n", strings.Join(names, ", "))
 		}
@@ -185,15 +198,29 @@ func hasRepo(list []config.Addon, repo string) bool {
 	return false
 }
 
+// pick resolves one choice to a place in the list: a number, or owner/name, which keeps meaning the
+// same repository when a new search ranks the results differently.
+func pick(shown []search.Info, w string) (int, error) {
+	if n, err := strconv.Atoi(w); err == nil && n >= 1 && n <= len(shown) {
+		return n, nil
+	}
+	for i, s := range shown {
+		if strings.EqualFold(s.Repo, w) {
+			return i + 1, nil
+		}
+	}
+	return 0, usagef("bad choice %q: give numbers from the list, like 1,3, or owner/name of a result", w)
+}
+
 var pickSplit = regexp.MustCompile(`[,\s]+`)
 
 // installPicks adds the chosen results to the prefix's list and installs them in the chosen clients.
 func (a *App) installPicks(ctx context.Context, root *config.Root, views []client.View, shown []search.Info, answer string, iface int) error {
 	var picks []int
 	for _, w := range pickSplit.Split(strings.TrimSpace(answer), -1) {
-		n, err := strconv.Atoi(w)
-		if err != nil || n < 1 || n > len(shown) {
-			return usagef("bad choice %q: give numbers from the list, like 1,3", w)
+		n, err := pick(shown, w)
+		if err != nil {
+			return err
 		}
 		picks = append(picks, n)
 	}
@@ -207,12 +234,13 @@ func (a *App) installPicks(ctx context.Context, root *config.Root, views []clien
 		i := shown[n-1]
 		switch {
 		case !i.Compat:
-			fmt.Fprintf(a.Err, "  %s: no .toc for Interface %d, skipping\n", i.Repo, iface)
+			fmt.Fprintf(a.Err, "  %s: no .toc for Interface %d, skipping\n", clean(i.Repo), iface)
 			continue
 		case hasRepo(p.Addons, i.Repo):
 			fmt.Fprintf(a.Err, "  %s: already added\n", i.Repo)
 			continue
 		}
+		fmt.Fprintf(a.Out, "installing #%d %s\n", n, clean(i.Repo))
 		entry, err := i.Entry()
 		if err == nil {
 			err = a.installNew(ctx, entry, refs)

@@ -90,9 +90,14 @@ func (c *Client) Tree(ctx context.Context, repo, branch string) ([]TreeEntry, er
 	return out, nil
 }
 
-// RawFile reads a file of a repository as it is.
+// maxRawFile is the most RawFile reads: it is used on files of repositories nobody has vetted (the
+// .toc files of a search result), which are a few hundred bytes in an honest addon.
+const maxRawFile = 1 << 20
+
+// RawFile reads a small file of a repository as it is; a larger one is an error.
 func (c *Client) RawFile(ctx context.Context, repo, path, ref string) ([]byte, error) {
-	return c.Download(ctx, contentsPath(repo, path, ref), "application/vnd.github.raw+json")
+	return c.do(ctx, request{method: http.MethodGet, path: contentsPath(repo, path, ref),
+		accept: "application/vnd.github.raw+json", limit: maxRawFile, timeout: c.Timeout})
 }
 
 // IsStarred says whether the logged in user has starred a repository.

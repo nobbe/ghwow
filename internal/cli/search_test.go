@@ -209,3 +209,24 @@ func TestStarAndUnstar(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 }
+
+func TestInstallByNameAndCleanText(t *testing.T) {
+	w, f, _ := searchWorld(t)
+	w.must("search", "fine", "--install", "O/FOUND")
+	contains(t, w.out.String(), "installing #1 o/found")
+	if !w.exists(w.forever + "/Found") {
+		t.Fatal("installed by name")
+	}
+	if code := w.run("search", "fine", "--install", "o/not-in-the-list"); code != 2 {
+		t.Fatalf("a name that is not a result: %d", code)
+	}
+	// text from GitHub cannot write on the terminal
+	f.repos[0].Description = "nice\x1b]0;owned\x07 addon\r\nnext\u202eline"
+	w.must("search", "fine", "--refresh")
+	if strings.ContainsAny(w.out.String(), "\x1b\x07\r\u202e") || !strings.Contains(w.out.String(), "nice]0;owned addonnextline") {
+		t.Fatalf("%q", w.out.String())
+	}
+	if clean("a b\tc") != "a bc" {
+		t.Fatal(clean("a b\tc"))
+	}
+}
