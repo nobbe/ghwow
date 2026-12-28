@@ -86,7 +86,7 @@ func TestAConflictInSettingsIsAnnounced(t *testing.T) {
 	if got := read(t, b.svFile("Main.lua")); got != "from a\n" {
 		t.Fatalf("the newer one won: %q", got)
 	}
-	if len(shown) != 1 || !strings.Contains(shown[0], "Settings replaced by a newer copy from another machine: acct/ACCT/account/Main.lua") {
+	if len(shown) != 1 || !strings.Contains(shown[0], "Settings replaced by a newer copy from another machine: acct/de05d0472ebbabc9/account/Main.lua") {
 		t.Fatalf("%v", shown)
 	}
 	kept, _ := filepath.Glob(filepath.Join(b.dir, "settings-backup", "*", "*account_Main.lua"))

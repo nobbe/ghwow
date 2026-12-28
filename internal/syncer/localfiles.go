@@ -77,7 +77,7 @@ func readSV(path, key string) (file, bool, error) {
 }
 
 // collect reads the settings files of the spec's addons that exist here, in one account folder.
-// Their paths begin with the name of the account (acct/NAME/), so that several accounts can be
+// Their paths begin with the name of the account (acct/ID/, a hash of the name), so that several accounts can be
 // synced side by side.
 func (s Spec) collect(name string, out map[string]file) error {
 	acct := filepath.Join(s.accountsDir(), name)
@@ -119,12 +119,17 @@ func (s Spec) collectIn(out map[string]file, dir, keyPrefix string) error {
 // addon than the installed ones, an account or a character that is not on this machine, or a path
 // that does not name an account.
 func (s Spec) destination(key string) (string, bool) {
-	name, p, ok := splitAccount(key)
+	id, p, ok := splitAccount(key)
 	if !ok {
 		return "", false
 	}
-	acct := filepath.Join(s.accountsDir(), name)
-	if st, err := os.Stat(acct); err != nil || !st.IsDir() {
+	acct := ""
+	for _, name := range AccountFolders(s.WTF) {
+		if accountID(name) == id {
+			acct = filepath.Join(s.accountsDir(), name)
+		}
+	}
+	if acct == "" {
 		return "", false
 	}
 	if m := accountRe.FindStringSubmatch(p); m != nil {

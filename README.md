@@ -98,7 +98,7 @@ ghwow sync setup --repo OWNER/NAME     # or --dir FOLDER
 ghwow sync
 ```
 
-Every account folder of a client (`WTF/Account/...`) is synced, side by side, and each goes to the
+Every account folder of a client (`WTF/Account/...`) is synced, side by side (the sync target holds a hash of the folder name, not the name), and each goes to the
 account folder of the same name on your other computers (Blizzard names them alike on all of them).
 An account folder a computer does not have is skipped there. Settings that an older ghwow sent,
 without an account name, are taken to be those of the only account folder, if the computer has just one.

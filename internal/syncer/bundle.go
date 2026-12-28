@@ -27,15 +27,24 @@ var (
 	characterR = regexp.MustCompile(`^char/([^/\\\x00]+)/([^/\\\x00]+)/(` + svName + `)$`)
 )
 
+// accountID is what stands for an account folder in the path of a settings file: a hash of its
+// name, so that the name (a Battle.net account number) is not written in the sync target. A number
+// can be guessed, so this keeps nothing from someone who is set on finding out; it only keeps the
+// name from being read off the paths. It is the same on all the computers, which is the point.
+func accountID(name string) string {
+	h := sha256.Sum256([]byte("ghwow-account:" + name))
+	return hex.EncodeToString(h[:8])
+}
+
 // accountPrefix begins the path of a settings file of one account folder.
-func accountPrefix(name string) string { return "acct/" + name + "/" }
+func accountPrefix(name string) string { return "acct/" + accountID(name) + "/" }
 
-var acctRe = regexp.MustCompile(`^acct/([^/\\\x00]+)/(.+)$`)
+var acctRe = regexp.MustCompile(`^acct/([0-9a-f]{16})/(.+)$`)
 
-// splitAccount takes the account folder's name off a settings path ("acct/NAME/account/X.lua").
-func splitAccount(p string) (name, rest string, ok bool) {
+// splitAccount takes the account's id off a settings path ("acct/ID/account/X.lua").
+func splitAccount(p string) (id, rest string, ok bool) {
 	m := acctRe.FindStringSubmatch(p)
-	if m == nil || !validAccountName(m[1]) || !validPlain(m[2]) {
+	if m == nil || !validPlain(m[2]) {
 		return "", "", false
 	}
 	return m[1], m[2], true
