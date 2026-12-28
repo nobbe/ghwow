@@ -66,7 +66,7 @@ func (w *window) syncNow() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		out, err := w.svc.SyncNow(ctx)
+		_, err = w.svc.SyncNow(ctx)
 		w.app.Post(func() {
 			w.gh.syncing = false
 			if err != nil {
@@ -122,4 +122,35 @@ func (w *window) syncSetupView() []ui.View {
 		ui.HBox(ui.Button().Content(ui.Label("Set up sync").Style(modern.PrimaryContent)).Style(modern.Primary).
 			Enabled(strings.TrimSpace(g.repoInput) != "").OnClick(w.setupSync)),
 	)
+}
+
+// joinSync lets this computer's prefixes share the list another computer left in the sync target,
+// when the prefixes are called differently, once a session. If it joined, the lists are synced at
+// once so that the addons come, and the list is read again.
+func (w *window) joinSync(key string) {
+	if w.joined || w.svc.JoinSync == nil {
+		return
+	}
+	w.joined = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		told, err := w.svc.JoinSync(ctx)
+		if err != nil || len(told) == 0 {
+			return
+		}
+		_, err = w.svc.SyncNow(ctx)
+		msg := strings.Join(told, "; ") + "."
+		if err != nil {
+			msg += " Syncing failed: " + firstLines(err.Error(), 1)
+		}
+		w.app.Post(func() {
+			if key == w.current && !w.busy {
+				if rows, rerr := w.svc.Rows(key); rerr == nil {
+					w.set(rows, msg, err == nil)
+				}
+			}
+			w.app.RequestUpdate()
+		})
+	}()
 }

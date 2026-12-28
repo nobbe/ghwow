@@ -77,6 +77,7 @@ type window struct {
 	opened        map[string]bool // lines that are open: the whole text is shown
 	pics          map[string]image.Image
 	stars         map[string]app.RepoStars // of the installed addons, when they are known
+	joined        bool                     // the sync was asked this session to join the list of another computer
 	matched       map[string]bool          // the clients for which the source of local addons was looked for this session
 	asking        bool                     // the stars are being looked up
 	newVersion    app.NewVersion           // a newer ghwow that is out, if there is one
@@ -141,6 +142,7 @@ func (w *window) open(key string) {
 	w.autoUpdate = err == nil && st.AutoUpdate
 	w.checkRun(w.autoUpdate)
 	w.autoMatch(key)
+	w.joinSync(key)
 }
 
 func (w *window) set(rows []app.Row, msg string, good bool) {

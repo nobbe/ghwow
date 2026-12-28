@@ -48,6 +48,9 @@ type Service struct {
 	// SyncNow runs the sync (what `ghwow sync` does) and says in a few words what happened; nil
 	// leaves the button for it out.
 	SyncNow func(ctx context.Context) (string, error)
+	// JoinSync lets this computer's prefixes share the addon list that another computer left in the
+	// sync target when the names differ, and says what it did (one line each); nil leaves it out.
+	JoinSync func(ctx context.Context) ([]string, error)
 }
 
 // Client is one WoW client that can be chosen.

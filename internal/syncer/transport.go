@@ -26,6 +26,16 @@ type Transport interface {
 	Where() string
 }
 
+// Lister is a transport that can name the files it holds.
+type Lister interface {
+	Names(ctx context.Context) ([]string, error)
+}
+
+// FileLister is the part of GitHub that lists the files of a repository; Repo uses it if it is there.
+type FileLister interface {
+	ListFiles(ctx context.Context, repo, branch string) ([]string, error)
+}
+
 // Files is the part of GitHub that Repo needs.
 type Files interface {
 	GetFile(ctx context.Context, repo, path, branch string) (github.File, error)
@@ -78,10 +88,34 @@ func (r *Repo) Put(ctx context.Context, name string, data []byte, token, message
 	return nil
 }
 
+// Names lists the files in the repository (none, if the source cannot list).
+func (r *Repo) Names(ctx context.Context) ([]string, error) {
+	l, ok := r.Files.(FileLister)
+	if !ok {
+		return nil, nil
+	}
+	return l.ListFiles(ctx, r.Name, r.Branch)
+}
+
 func (r *Repo) Where() string { return "github.com/" + r.Name }
 
 // Private asks GitHub whether the repository is private.
 func (r *Repo) Private(ctx context.Context) (bool, error) { return r.Files.IsPrivate(ctx, r.Name) }
+
+// Names lists the files in the folder.
+func (d *Dir) Names(context.Context) ([]string, error) {
+	entries, err := os.ReadDir(d.Path)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
 
 // Dir keeps the files in a folder.
 type Dir struct{ Path string }

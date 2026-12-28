@@ -110,6 +110,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		Whence:   whence(gh, login),
 		Version:  releaseVersion(version),
 		SyncNow:  a.SyncNow,
+		JoinSync: a.JoinSync,
 	}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }

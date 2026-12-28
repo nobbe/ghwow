@@ -99,8 +99,12 @@ ghwow sync
 ```
 
 The sync keeps one list per prefix, under the prefix's name. If the prefixes of two computers are
-called differently (`battlenet` on one, `default` on the other), give both the same name for the
-sync, without renaming anything else: `sync_name = "battlenet"` under `[[prefix]]` in `addons.toml`.
+called differently (`battlenet` on one, `default` on the other), ghwow joins them by itself: when the
+sync target has no list under this prefix's name and exactly one list that no other prefix here
+uses, the prefix shares that one (it writes `sync_name = "battlenet"` under `[[prefix]]` in
+`addons.toml`; the prefix's own name, and what is kept under it, stay). That happens at the first
+sync, in the hooks, and when the window opens. With several lists to choose from it does nothing:
+set `sync_name` yourself.
 
 Every account folder of a client (`WTF/Account/...`) is synced, side by side (the sync target holds a hash of the folder name, not the name), and each goes to the
 account folder of the same name on your other computers (Blizzard names them alike on all of them).

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,4 +239,48 @@ func TestSettingsOfAddonsNotFromGitHubTravelToClientsThatHaveThem(t *testing.T) 
 	a.must("list")
 	contains(t, a.out.String(), "not from GitHub", "Handmade", "OnlyHere")
 	lacks(t, a.out.String(), "Blizzard")
+}
+
+func TestAPrefixWithAnotherNameJoinsTheListOfTheOtherComputer(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "remote")
+	a := newWorld(t, onePrefixOneClient)
+	a.must("sync", "setup", "--dir", remote)
+	a.must("update")
+	a.must("sync") // the list goes up as p1.json
+	b := newWorld(t, strings.Replace(onePrefixOneClient, `name = "p1"`, `name = "q1"`, 1))
+	b.must("sync", "setup", "--dir", remote)
+	b.must("sync")
+	contains(t, b.out.String(), "prefix q1 now shares the list p1")
+	if text := read(t, b.app.Paths.Config); !strings.Contains(text, `sync_name = "p1"`) {
+		t.Fatalf("%s", text)
+	}
+	if _, err := os.Stat(filepath.Join(remote, "q1.json")); err == nil {
+		t.Fatal("it did not start a list of its own")
+	}
+	// the window does the same when it starts; there is nothing more to join then
+	if told, err := b.app.JoinSync(context.Background()); err != nil || len(told) != 0 {
+		t.Fatalf("%v %v", told, err)
+	}
+	// a computer that has not set up the sync has nothing to join
+	c := newWorld(t, onePrefixOneClient)
+	if told, err := c.app.JoinSync(context.Background()); err != nil || told != nil {
+		t.Fatalf("%v %v", told, err)
+	}
+}
+
+func TestAHookJoinsToo(t *testing.T) {
+	remote := filepath.Join(t.TempDir(), "remote")
+	a := newWorld(t, onePrefixOneClient)
+	a.must("sync", "setup", "--dir", remote)
+	a.must("update")
+	a.must("sync")
+	b := newWorld(t, strings.Replace(onePrefixOneClient, `name = "p1"`, `name = "q1"`, 1))
+	b.must("sync", "setup", "--dir", remote)
+	b.must("prelaunch")
+	if text := read(t, b.app.Paths.Config); !strings.Contains(text, `sync_name = "p1"`) {
+		t.Fatalf("%s", text)
+	}
+	if b.out.Len() != 0 {
+		t.Fatalf("a hook is silent: %q", b.out)
+	}
 }

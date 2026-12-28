@@ -95,6 +95,9 @@ func (a *App) syncRun(ctx context.Context, c common, opt syncer.Options) error {
 		return fmt.Errorf("no prefix named %q", sel.Prefix)
 	}
 	opt.Host, _ = os.Hostname()
+	for _, l := range a.joinAll(ctx, root, tr) {
+		fmt.Fprintln(a.Out, l)
+	}
 	line, err := a.programSync(ctx, tr, opt)
 	if err != nil {
 		return err
@@ -305,4 +308,27 @@ func (a *App) SyncNow(ctx context.Context) (string, error) {
 	}
 	err = q.syncRun(ctx, common{}, syncer.Options{Action: syncer.Action("sync")})
 	return strings.TrimSpace(buf.String()), err
+}
+
+// JoinSync lets the prefixes of this computer share the addon list that another computer left in the
+// sync target, when theirs have different names (see syncer.Join). It answers with what it did,
+// one line each; the window calls it when it starts, so that nobody has to edit the config.
+func (a *App) JoinSync(ctx context.Context) ([]string, error) {
+	q := *a
+	unlock, err := q.lockFor(ctx, "sync", nil)
+	if err != nil {
+		return nil, err
+	}
+	if unlock != nil {
+		defer unlock()
+	}
+	root, err := config.Load(q.Paths.Config)
+	if err != nil {
+		return nil, err
+	}
+	tr, err := q.transport(root)
+	if tr == nil || err != nil {
+		return nil, err
+	}
+	return q.joinAll(ctx, root, tr), nil
 }

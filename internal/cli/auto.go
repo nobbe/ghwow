@@ -28,6 +28,29 @@ func (a *App) transport(root *config.Root) (syncer.Transport, error) {
 	return syncer.New(root.Sync, a.Source)
 }
 
+// joinAll lets each prefix that has no list of its own in the sync target share the one list that
+// another computer left there (see syncer.Join), and saves the config if one did. It answers with
+// the lines about it, for whoever is told. Not being able to ask is not an error worth stopping for:
+// the sync goes on with the names it has.
+func (a *App) joinAll(ctx context.Context, root *config.Root, tr syncer.Transport) []string {
+	var told []string
+	changed := false
+	for _, p := range root.Prefixes {
+		name, err := syncer.Join(ctx, tr, p, root.Prefixes)
+		if err != nil || name == "" {
+			continue
+		}
+		p.SyncName, changed = name, true
+		told = append(told, fmt.Sprintf("prefix %s now shares the list %s with your other computers", p.Name, name))
+	}
+	if changed {
+		if err := config.Save(a.Paths.Config, root); err != nil {
+			return append(told, "could not save the config: "+firstLine(err))
+		}
+	}
+	return told
+}
+
 func prefixesOf(root *config.Root, sel config.Selector) []*config.Prefix {
 	var out []*config.Prefix
 	for _, p := range root.Prefixes {
@@ -49,6 +72,7 @@ func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Select
 		}
 		return res
 	}
+	a.joinAll(ctx, root, tr) // a hook is silent: what it did is in the config
 	res.add(a.programOutcome(ctx, tr, action))
 	for _, p := range prefixesOf(root, sel) {
 		res.add(a.listOf(ctx, root, tr, p, syncer.Options{Action: action, ReleasesOnly: releasesOnly}))

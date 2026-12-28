@@ -288,3 +288,28 @@ func TestRawFileHasASmallLimit(t *testing.T) {
 		t.Fatalf("a file over the limit is refused: %v", err)
 	}
 }
+
+func TestListFilesNamesTheFilesOfTheTopFolder(t *testing.T) {
+	var gotPath, gotQuery string
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.EscapedPath(), r.URL.RawQuery
+		switch {
+		case strings.Contains(r.URL.Path, "/empty/"):
+			w.WriteHeader(404)
+		case strings.Contains(r.URL.Path, "/broken/"):
+			w.WriteHeader(500)
+		default:
+			io.WriteString(w, `[{"name":"a.json","type":"file"},{"name":"sub","type":"dir"},{"name":"b.json","type":"file"}]`)
+		}
+	}, "")
+	got, err := c.ListFiles(context.Background(), "o/cfg", "main")
+	if err != nil || strings.Join(got, ",") != "a.json,b.json" || gotPath != "/repos/o/cfg/contents/" || gotQuery != "ref=main" {
+		t.Fatalf("%v %v %s %s", got, err, gotPath, gotQuery)
+	}
+	if got, err := c.ListFiles(context.Background(), "o/empty", ""); got != nil || err != nil {
+		t.Errorf("a repository with nothing in it: %v %v", got, err)
+	}
+	if _, err := c.ListFiles(context.Background(), "o/broken", ""); err == nil {
+		t.Error("a failure is an error")
+	}
+}

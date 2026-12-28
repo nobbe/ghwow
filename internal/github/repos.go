@@ -149,6 +149,28 @@ func (c *Client) GetFile(ctx context.Context, repo, path, branch string) (File, 
 	return File{Data: data, SHA: meta.SHA}, err
 }
 
+// ListFiles names the files in the top folder of a repository (branch "" is the default branch). A
+// repository with nothing in it has none.
+func (c *Client) ListFiles(ctx context.Context, repo, branch string) ([]string, error) {
+	var items []struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	if err := c.GetJSON(ctx, contentsPath(repo, "", branch), &items); err != nil {
+		if IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []string
+	for _, it := range items {
+		if it.Type == "file" {
+			out = append(out, it.Name)
+		}
+	}
+	return out, nil
+}
+
 // PutFile writes a file to a repository. sha is the id of the file it replaces ("" for a new
 // file); if someone changed the file meanwhile GitHub refuses, and that is an error.
 func (c *Client) PutFile(ctx context.Context, repo, path, branch string, data []byte, sha, message string) error {
