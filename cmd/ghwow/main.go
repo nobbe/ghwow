@@ -87,6 +87,7 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},
+		Login: login, Who: src.Whoami,
 		Source: src, Search: src, Stars: src, HasDisplay: hasDisplay, Procs: watch.Snapshot,
 		Access: func(ctx context.Context) string {
 			src, _ := github.Where(ctx, gh, login)

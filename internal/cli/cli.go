@@ -35,6 +35,10 @@ type App struct {
 	Source   Source
 	// Access names where the GitHub token comes from, for `list`; nil leaves it out.
 	Access func(ctx context.Context) string
+	// Login is ghwow's own saved login, for `auth`; nil leaves `auth` out. Who asks GitHub whose
+	// token is in use, for `auth status`.
+	Login *github.Login
+	Who   func(ctx context.Context) (github.Account, error)
 	// GUI opens the window and returns when it is closed; nil in a program built without one.
 	GUI func(ctx context.Context, args []string) error
 	// Search and Stars are GitHub's search and starring, for `search`, `star` and `unstar`; nil
@@ -83,6 +87,9 @@ commands:
   add REPO                add an addon and install it
   remove NAME             uninstall an addon and take it off the list
   init --dir PATH         set up the config for a client
+  auth login|status|logout
+                          log in to GitHub in the browser without the gh tool (needed to star and to sync
+                          through a private repository), see who is logged in, or log out
   sync [pull|push|status|setup]
                           keep each prefix's addon list in step with a private GitHub repo or a folder
   hook install|remove|status
@@ -126,6 +133,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdRemove(ctx, rest)
 	case "init":
 		err = a.cmdInit(rest)
+	case "auth":
+		err = a.cmdAuth(ctx, rest)
 	case "sync":
 		err = a.cmdSync(ctx, rest)
 	case "hook":
