@@ -22,8 +22,8 @@ const ID = "io.github.nobbe.ghwow"
 //go:embed icons
 var icons embed.FS
 
-// sizes are the PNG icons that are embedded, beside the scalable one.
-var sizes = []int{48, 128, 256, 512}
+// sizes are the PNG icons that are embedded, (the small ones are simplified so they stay readable).
+var sizes = []int{16, 32, 48, 128, 256, 512}
 
 // Ensure installs the icon and the menu entry for the program at exe under dataHome (usually
 // ~/.local/share), and brings them up to date when the icon changed or the program moved. It only
@@ -52,7 +52,6 @@ type file struct {
 func files(dataHome, exe string) []file {
 	theme := filepath.Join(dataHome, "icons", "hicolor")
 	out := []file{{filepath.Join(dataHome, "applications", ID+".desktop"), []byte(entry(exe))}}
-	out = append(out, file{filepath.Join(theme, "scalable", "apps", ID+".svg"), mustRead("icons/icon.svg")})
 	for _, n := range sizes {
 		dir := fmt.Sprintf("%dx%d", n, n)
 		out = append(out, file{filepath.Join(theme, dir, "apps", ID+".png"), mustRead(fmt.Sprintf("icons/%d.png", n))})

@@ -4,7 +4,7 @@ executable = "ghwow"
 main = "./cmd/ghwow"
 version = "0.1.0"
 build = 1
-icon = "assets/icon.svg"
+icon = "assets/icon.png"
 
 [windows]
 console = true

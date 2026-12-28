@@ -22,7 +22,7 @@ func TestEnsureInstallsEntryAndIcons(t *testing.T) {
 			t.Errorf("entry lacks %q:\n%s", want, b)
 		}
 	}
-	for _, p := range []string{"scalable/apps/" + ID + ".svg", "48x48/apps/" + ID + ".png", "512x512/apps/" + ID + ".png"} {
+	for _, p := range []string{"16x16/apps/" + ID + ".png", "48x48/apps/" + ID + ".png", "512x512/apps/" + ID + ".png"} {
 		st, err := os.Stat(filepath.Join(data, "icons", "hicolor", p))
 		if err != nil || st.Size() == 0 {
 			t.Errorf("%s: %v", p, err)
@@ -94,11 +94,11 @@ func TestQuoteExec(t *testing.T) {
 
 // The embedded icon is a copy of the one the Windows resource is made from.
 func TestIconIsTheSourceIcon(t *testing.T) {
-	src, err := os.ReadFile("../../assets/icon.svg")
+	src, err := os.ReadFile("../../assets/icon.png")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(src) != string(mustRead("icons/icon.svg")) {
-		t.Error("internal/desktop/icons/icon.svg differs from assets/icon.svg: copy it again")
+	if string(src) != string(mustRead("icons/512.png")) {
+		t.Error("internal/desktop/icons/512.png differs from assets/icon.png: copy it again")
 	}
 }
