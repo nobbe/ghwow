@@ -159,3 +159,40 @@ func (s *Service) SetStar(ctx context.Context, repo string, on bool) error {
 	}
 	return s.Starring.Unstar(ctx, repo)
 }
+
+// Remove takes an addon off the addon list of the client's prefix and uninstalls it from every
+// client of the prefix, as `ghwow remove --all` does: the list is shared by them all. The
+// addons' saved settings are not touched.
+func (s *Service) Remove(ctx context.Context, key, repo string) error {
+	unlock, err := lock.Take(ctx, filepath.Dir(s.Paths.State), updateWait)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return err
+	}
+	ref, err := s.clientRef(root, key)
+	if err != nil {
+		return err
+	}
+	p := ref.Prefix
+	i, err := p.FindAddon(repo)
+	if err != nil {
+		return err
+	}
+	repo = p.Addons[i].Repo
+	for _, cl := range p.Clients {
+		cref := config.ClientRef{Prefix: p, Client: cl}
+		sess, err := install.OpenSession(state.New(s.Paths.State), cref.Key())
+		if err != nil {
+			return err
+		}
+		if err := sess.Remove(config.ExpandUser(cl.AddonsDir), repo); err != nil {
+			return fmt.Errorf("%s: %w", cref.Key(), err)
+		}
+	}
+	p.RemoveAddon(i)
+	return config.Save(s.Paths.Config, root)
+}

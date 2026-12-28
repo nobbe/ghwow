@@ -607,3 +607,38 @@ func TestSearchPagesKnowWhetherThereIsMore(t *testing.T) {
 		t.Fatalf("the last page has only what did not fit: %+v %v", next, err)
 	}
 }
+
+func TestRemoveUninstallsAndForgets(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if _, err := e.s.Update(ctx, "p/forever", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, "f", "A")); err != nil {
+		t.Fatalf("installed first: %v", err)
+	}
+	if err := e.s.Remove(ctx, "p/forever", "o/a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, "f", "A")); err == nil {
+		t.Fatal("its folder is gone")
+	}
+	rows, _ := e.s.Rows("p/forever")
+	repos := ""
+	for _, r := range rows {
+		repos += r.Repo + " "
+	}
+	if repos != "o/b o/c " {
+		t.Fatalf("off the list, the others stay: %q", repos)
+	}
+	if err := e.s.Remove(ctx, "p/forever", "o/a"); err == nil {
+		t.Fatal("it is not there any more")
+	}
+	if err := e.s.Remove(ctx, "p/nope", "o/b"); err == nil {
+		t.Fatal("no such client")
+	}
+	e.s.Paths.Config += ".missing"
+	if err := e.s.Remove(ctx, "p/forever", "o/b"); err == nil {
+		t.Fatal("no config")
+	}
+}

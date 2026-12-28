@@ -84,6 +84,7 @@ type entry struct {
 	extra                   []string // facts, shown when open
 	child                   bool     // a sub-addon: it is moved in, under what it needs
 	needs                   string   // what it needs, said on the line
+	action                  ui.View  // a button shown when open, or nil
 }
 
 // nameCell is the first cell of a line: the icon, the name and the author, and under them as much of
@@ -112,6 +113,9 @@ func (w *window) nameCell(e entry) ui.View {
 		}
 		for _, x := range e.extra {
 			lines = append(lines, ui.Label(x).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
+		}
+		if e.action != nil {
+			lines = append(lines, e.action)
 		}
 	case e.brief != "":
 		lines = append(lines, ui.Label(truncate(e.brief, 160)).Style(modern.MutedText).WrapMode(gui.WrapWordChar))

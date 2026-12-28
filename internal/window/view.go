@@ -57,6 +57,7 @@ type window struct {
 	offset   int    // where the next page starts
 	hidden   int    // results so far that had nothing for the client
 
+	removing     *app.Row     // the addon the remove dialog asks about
 	settings     app.Settings // what the settings dialog shows
 	settingsOpen bool
 	settingsErr  string
@@ -368,7 +369,8 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(760, 420).Center(true).
 			OnDestroy(func() { a.Quit() }).
-			Content(ui.Overlay(w.content(), ui.OverlayItem(w.settingsDialog()).Fill(true).Modal(true)))
+			Content(ui.Overlay(w.content(), ui.OverlayItem(w.settingsDialog()).Fill(true).Modal(true),
+				ui.OverlayItem(w.removeDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
 }
@@ -411,6 +413,7 @@ func (w *window) rowEntry(r app.Row) entry {
 		}
 	}
 	e.needs = strings.Join(needs, ", ")
+	e.action = w.removeButton(r)
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {
 		e.extra = append(e.extra, "Installed as "+f)
