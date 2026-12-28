@@ -26,10 +26,11 @@ func TestProvenWantsTheTocToPointToARepositoryWithTheFolder(t *testing.T) {
 	}{
 		"the toc points there and it has the folder": {brings("o/Whatever", false, "New"), r, true},
 		"the case of the name is not compared":       {brings("O/whatever", false, "new"), r, true},
-		"a root addon named like the folder":         {brings("o/New", false), Row{Repo: "New", Guess: "o/New"}, true},
+		"a root addon named like the folder":         {brings("o/New", false, ""), Row{Repo: "New", Guess: "o/New"}, true},
 		"the toc points somewhere else":              {brings("x/Other", false, "New"), r, false},
 		"the repository lacks the folder":            {brings("o/Whatever", false, "Other"), r, false},
-		"a root addon of another name":               {brings("o/Whatever", false), r, false},
+		"a root addon of another name":               {brings("o/Whatever", false, ""), r, false},
+		"nothing compatible at all":                  {brings("o/New", false), Row{Repo: "New", Guess: "o/New"}, false},
 		"the toc says nothing":                       {brings("o/Whatever", false, "New"), Row{Repo: "New"}, false},
 		"it is on the list already":                  {brings("o/Whatever", true, "New"), r, false},
 	} {

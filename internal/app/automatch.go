@@ -31,7 +31,9 @@ func Proven(f Found, r Row) bool {
 	if r.Guess == "" || !strings.EqualFold(f.Repo, r.Guess) || f.Installed {
 		return false
 	}
-	return hasFolder(f.Subdirs, r.Repo) || (len(f.Subdirs) == 0 && strings.EqualFold(path.Base(f.Repo), r.Repo))
+	// an addon in the root of the repository is listed as one folder with no name
+	root := len(f.Subdirs) == 1 && f.Subdirs[0] == ""
+	return hasFolder(f.Subdirs, r.Repo) || (root && strings.EqualFold(path.Base(f.Repo), r.Repo))
 }
 
 // AutoMatch looks for the source of the addons that are not from GitHub. An addon whose .toc points
