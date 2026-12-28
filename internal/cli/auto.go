@@ -40,7 +40,7 @@ func prefixesOf(root *config.Root, sel config.Selector) []*config.Prefix {
 
 // autoList syncs the addon lists of the selected prefixes for a hook: new addons come (pull) or the
 // list goes up (push). Nothing is removed from this machine.
-func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Selector, action syncer.Action) outcome {
+func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Selector, action syncer.Action, releasesOnly bool) outcome {
 	var res outcome
 	tr, err := a.transport(root)
 	if tr == nil || err != nil {
@@ -50,17 +50,20 @@ func (a *App) autoList(ctx context.Context, root *config.Root, sel config.Select
 		return res
 	}
 	for _, p := range prefixesOf(root, sel) {
-		res.add(a.listOf(ctx, root, tr, p, action))
+		res.add(a.listOf(ctx, root, tr, p, syncer.Options{Action: action, ReleasesOnly: releasesOnly}))
 	}
 	return res
 }
 
 // listOf syncs one prefix's addon list quietly.
-func (a *App) listOf(ctx context.Context, root *config.Root, tr syncer.Transport, p *config.Prefix, action syncer.Action) outcome {
+func (a *App) listOf(ctx context.Context, root *config.Root, tr syncer.Transport, p *config.Prefix, opt syncer.Options) outcome {
 	var res outcome
-	host, _ := os.Hostname()
-	r, err := syncer.List(ctx, tr, a.store(), p, &prefixApplier{a: a.quiet(), p: p}, syncer.Options{Action: action, Host: host})
-	if action == syncer.Pull {
+	opt.Host, _ = os.Hostname()
+	r, err := syncer.List(ctx, tr, a.store(), p, &prefixApplier{a: a.quiet(), p: p}, opt)
+	for _, e := range r.Skipped {
+		res.info = append(res.info, shortName(e.Repo)+" waits: it follows a branch, not a release")
+	}
+	if opt.Action == syncer.Pull {
 		for _, e := range r.Added {
 			if r.Failed[e.Repo] == nil {
 				res.updated = append(res.updated, shortName(e.Repo)+" (new)")
@@ -137,7 +140,7 @@ func (a *App) cmdPostexit(ctx context.Context, args []string) error {
 		res.errors = append(res.errors, firstLine(err))
 	} else {
 		sel := a.selector(c)
-		res.add(a.autoList(ctx, root, sel, syncer.Push))
+		res.add(a.autoList(ctx, root, sel, syncer.Push, false))
 		res.add(a.autoSettings(ctx, root, sel, syncer.Push))
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {

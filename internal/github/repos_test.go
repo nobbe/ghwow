@@ -160,3 +160,27 @@ func TestGetFileAndPutFile(t *testing.T) {
 		t.Fatalf("a new file has no sha: %v", gotBody)
 	}
 }
+
+func TestIsPrivate(t *testing.T) {
+	var body string
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/gone" {
+			w.WriteHeader(404)
+			return
+		}
+		io.WriteString(w, body)
+	}, "")
+	ctx := context.Background()
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{{`{"private":true}`, true}, {`{"private":false}`, false}, {`{}`, false}} {
+		body = tc.body
+		if got, err := c.IsPrivate(ctx, "o/n"); err != nil || got != tc.want {
+			t.Errorf("%s: %v %v", tc.body, got, err)
+		}
+	}
+	if _, err := c.IsPrivate(ctx, "o/gone"); !IsNotFound(err) {
+		t.Fatalf("%v", err)
+	}
+}

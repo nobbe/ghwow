@@ -103,8 +103,14 @@ func TestListFileRoundTripAndValidation(t *testing.T) {
 	}
 }
 
+func (f *fakeFiles) IsPrivate(context.Context, string) (bool, error) {
+	return !f.public, f.privErr
+}
+
 type fakeFiles struct {
 	files   map[string]github.File
+	public  bool
+	privErr error
 	putErr  error
 	getErr  error
 	puts    []string
@@ -417,5 +423,101 @@ func TestRepoTransportWritesWithTheTokenItWasGiven(t *testing.T) {
 	r, err := List(context.Background(), &Repo{Files: ff, Name: "o/n"}, w.store, p, w.ap, Options{Action: Both, Host: "h"})
 	if err != nil || !r.Pushed || ff.lastSHA != "abc" || len(ff.puts) != 1 {
 		t.Fatalf("%+v %v %q", r, err, ff.lastSHA)
+	}
+}
+
+// otherMachine is a second machine on the same sync target: it has its own state.
+func otherMachine(w *world) *world {
+	m := newWorld(w.t)
+	m.tr = w.tr
+	return m
+}
+
+func TestReleasesOnlyLeavesBranchAddonsFromTheOtherSideForLater(t *testing.T) {
+	w := newWorld(t)
+	w.run(prefix(add("o/rel"), config.Addon{Repo: "o/branch", Mode: "main"}), Options{Action: Push})
+
+	m := otherMachine(w)
+	mine := prefix()
+	r := m.run(mine, Options{Action: Pull, ReleasesOnly: true})
+	if got := strings.Join(m.ap.installed, ","); got != "o/rel" {
+		t.Fatalf("only the release addon is installed: %q", got)
+	}
+	if len(r.Skipped) != 1 || r.Skipped[0].Repo != "o/branch" || len(r.Added) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	if len(mine.Addons) != 1 || mine.Addons[0].Repo != "o/rel" {
+		t.Fatalf("the branch addon is not on the list: %+v", mine.Addons)
+	}
+	if m.base() != "o/rel" {
+		t.Fatalf("what was held back stays out of the base: %q", m.base())
+	}
+	// a sync that pushes too does not lose it on the other side
+	m.run(mine, Options{Action: Both, ReleasesOnly: true})
+	if got := repos(m.remote()); !strings.Contains(got, "o/branch") {
+		t.Fatalf("the list there lost the branch addon: %q", got)
+	}
+	// a normal run takes it
+	m.run(mine, Options{Action: Pull})
+	if got := strings.Join(m.ap.installed, ","); got != "o/rel,o/branch" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestReleasesOnlyHoldsBackAChangeToABranchToo(t *testing.T) {
+	w := newWorld(t)
+	theirs := prefix(add("o/x"))
+	w.run(theirs, Options{Action: Push})
+	m := otherMachine(w)
+	mine := prefix()
+	m.run(mine, Options{Action: Pull})
+	theirs.Addons[0].Mode = "main" // the other side now follows the branch
+	w.run(theirs, Options{Action: Push})
+	r := m.run(mine, Options{Action: Pull, ReleasesOnly: true})
+	if len(r.Skipped) != 1 || mine.Addons[0].Mode != "release" {
+		t.Fatalf("%+v %+v", r, mine.Addons)
+	}
+	m.run(mine, Options{Action: Both, ReleasesOnly: true})
+	if m.remote()[0].Mode != "main" {
+		t.Fatal("our old mode was sent back over theirs")
+	}
+	m.run(mine, Options{Action: Pull})
+	if mine.Addons[0].Mode != "main" {
+		t.Fatal("a normal run follows the change")
+	}
+}
+
+func TestSettingsAreOnlyUploadedToAPrivateRepo(t *testing.T) {
+	m := newMachine(t, "DBM")
+	m.write("SavedVariables/DBM.lua", "DBM = {1}\n", 1000)
+	ctx := context.Background()
+	opt := SettingsOptions{Pull: true, Push: true, BackupDir: m.backup, Host: "h"}
+	try := func(ff *fakeFiles, o SettingsOptions) error {
+		_, err := Settings(ctx, &Repo{Files: ff, Name: "o/n"}, m.store, m.spec, o)
+		return err
+	}
+
+	pub := &fakeFiles{files: map[string]github.File{}, public: true}
+	if err := try(pub, opt); err == nil || !strings.Contains(err.Error(), "not private") || len(pub.puts) != 0 {
+		t.Fatalf("a public repo gets nothing: %v %v", err, pub.puts)
+	}
+	unsure := &fakeFiles{files: map[string]github.File{}, privErr: errBoom}
+	if err := try(unsure, opt); !errors.Is(err, errBoom) || len(unsure.puts) != 0 {
+		t.Fatalf("when it cannot be checked nothing is sent: %v %v", err, unsure.puts)
+	}
+	allow := opt
+	allow.AllowPublic = true
+	if err := try(pub, allow); err != nil || len(pub.puts) != 1 {
+		t.Fatalf("explicitly allowed: %v %v", err, pub.puts)
+	}
+	priv := &fakeFiles{files: map[string]github.File{}}
+	if err := try(priv, opt); err != nil || len(priv.puts) != 1 {
+		t.Fatalf("a private repo: %v %v", err, priv.puts)
+	}
+	// reading and the dry run never ask
+	dry := opt
+	dry.DryRun = true
+	if err := try(&fakeFiles{files: map[string]github.File{}, privErr: errBoom}, dry); err != nil {
+		t.Fatal(err)
 	}
 }

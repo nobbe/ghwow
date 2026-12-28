@@ -316,7 +316,7 @@ func (a *App) prelaunchWork(ctx context.Context, sel config.Selector, releasesOn
 	if err != nil {
 		return outcome{errors: []string{firstLine(err)}}
 	}
-	res.add(a.autoList(ctx, root, sel, syncer.Pull)) // addons added on the other machine come first
+	res.add(a.autoList(ctx, root, sel, syncer.Pull, releasesOnly)) // addons added on the other machine come first
 	views, err := readViews(root, sel)
 	if err != nil {
 		res.errors = append(res.errors, firstLine(err))

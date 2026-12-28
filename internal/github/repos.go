@@ -40,6 +40,17 @@ func (c *Client) DefaultBranch(ctx context.Context, repo string) (string, error)
 	return r.DefaultBranch, nil
 }
 
+// IsPrivate says whether a repo (owner/name) is private. A reply that does not say counts as not.
+func (c *Client) IsPrivate(ctx context.Context, repo string) (bool, error) {
+	var r struct {
+		Private bool `json:"private"`
+	}
+	if err := c.GetJSON(ctx, "repos/"+escape(repo), &r); err != nil {
+		return false, err
+	}
+	return r.Private, nil
+}
+
 // HeadSHA is the newest commit of a branch.
 func (c *Client) HeadSHA(ctx context.Context, repo, branch string) (string, error) {
 	var r struct {

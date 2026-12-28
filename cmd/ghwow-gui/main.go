@@ -14,6 +14,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ import (
 
 	"ghwow/internal/app"
 	"ghwow/internal/config"
+	"ghwow/internal/desktop"
 	"ghwow/internal/github"
 )
 
@@ -246,6 +248,28 @@ func (w *window) content() ui.View {
 	).Padding(16).Spacing(12).CrossAlign(layout.CrossStretch)
 }
 
+// installDesktop gives the window its icon and a menu entry on Linux; it can wait, so a failure is
+// only a message. (Windows has the icon in the .exe.)
+func installDesktop() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if home, herr := os.UserHomeDir(); data == "" && herr == nil {
+		data = filepath.Join(home, ".local", "share")
+	}
+	if err == nil {
+		err = desktop.Ensure(data, exe)
+	}
+	if err != nil {
+		log.Printf("could not install the icon: %v", err)
+	}
+}
+
 func main() {
 	fontName := flag.String("font", "Noto Sans", "font family")
 	fontSize := flag.Float64("size", 13, "font size in pt")
@@ -256,8 +280,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	installDesktop()
 	w := newWindow(svc)
-	err = ui.Run("io.github.nobbe.ghwow", func(a ui.App) ui.RootView {
+	err = ui.Run(desktop.ID, func(a ui.App) ui.RootView {
 		w.app = a
 		w.start()
 		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(640, 400).Center(true).

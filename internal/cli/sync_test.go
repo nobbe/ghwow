@@ -248,3 +248,35 @@ func TestWTFDirAndInstalledFolders(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSettingsStayHomeWhenTheRepoIsNotPrivate(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	w.must("sync", "setup", "--repo", "o/cfg")
+	contains(t, w.out.String(), "only to a private repo")
+	w.must("update")
+	os.MkdirAll(filepath.Dir(w.svFile("x")), 0o755)
+	os.WriteFile(w.svFile("Main.lua"), []byte("Main = {1}\n"), 0o644)
+	w.src.public = true
+	if code := w.run("sync"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	contains(t, w.errW.String(), "not private")
+	if _, ok := w.src.files["p1.forever.settings.json"]; ok {
+		t.Fatal("the settings were uploaded to a public repo")
+	}
+	w.must("postexit") // a hook says nothing, it only logs
+	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "not private")
+	if _, ok := w.src.files["p1.forever.settings.json"]; ok {
+		t.Fatal("not by the hook either")
+	}
+	w.must("sync", "--allow-public")
+	if _, ok := w.src.files["p1.forever.settings.json"]; !ok {
+		t.Fatal("explicitly allowed")
+	}
+	w.src.public, w.src.privErr = false, errBoom
+	os.WriteFile(w.svFile("Main.lua"), []byte("Main = {2}\n"), 0o644)
+	os.Chtimes(w.svFile("Main.lua"), time.Now(), time.Now().Add(time.Hour))
+	if code := w.run("sync"); code != 1 {
+		t.Fatalf("a check that fails stops the upload: %d", code)
+	}
+}

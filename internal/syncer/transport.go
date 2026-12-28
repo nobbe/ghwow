@@ -30,6 +30,12 @@ type Transport interface {
 type Files interface {
 	GetFile(ctx context.Context, repo, path, branch string) (github.File, error)
 	PutFile(ctx context.Context, repo, path, branch string, data []byte, sha, message string) error
+	IsPrivate(ctx context.Context, repo string) (bool, error)
+}
+
+// Confidential is a transport that can tell whether what is put there stays private.
+type Confidential interface {
+	Private(ctx context.Context) (bool, error)
 }
 
 // ErrNotSetUp says no sync target is configured.
@@ -74,8 +80,14 @@ func (r *Repo) Put(ctx context.Context, name string, data []byte, token, message
 
 func (r *Repo) Where() string { return "github.com/" + r.Name }
 
+// Private asks GitHub whether the repository is private.
+func (r *Repo) Private(ctx context.Context) (bool, error) { return r.Files.IsPrivate(ctx, r.Name) }
+
 // Dir keeps the files in a folder.
 type Dir struct{ Path string }
+
+// Private: a folder is the user's own; where it is shared on is their choice.
+func (d *Dir) Private(context.Context) (bool, error) { return true, nil }
 
 func (d *Dir) Get(_ context.Context, name string) ([]byte, string, bool, error) {
 	p := filepath.Join(d.Path, name)

@@ -19,6 +19,9 @@ type SettingsOptions struct {
 	// BackupDir is where a local file is kept when a newer one from the other side replaces it.
 	BackupDir string
 	Host      string
+	// AllowPublic lets the settings go to a GitHub repository that is not private. They hold
+	// account and character names and what the addons store, so by default they do not.
+	AllowPublic bool
 }
 
 // SettingsResult is what a settings sync found and did.
@@ -191,6 +194,9 @@ func pullFiles(spec Spec, acct string, remote map[string]file, p plan, res *Sett
 
 // pushFiles sends the files that are to go: the bundle in the sync target with these replaced.
 func pushFiles(ctx context.Context, tr Transport, spec Spec, remote, local map[string]file, token string, p plan, res *SettingsResult, opt SettingsOptions) error {
+	if err := ensurePrivate(ctx, tr, opt); err != nil {
+		return err
+	}
 	out := make(map[string]file, len(remote)+len(p.push))
 	for k, f := range remote {
 		out[k] = f
@@ -208,5 +214,22 @@ func pushFiles(ctx context.Context, tr Transport, spec Spec, remote, local map[s
 	}
 	res.Pushed = p.push
 	res.LocalWon = append(res.LocalWon, p.localWon...)
+	return nil
+}
+
+// ensurePrivate refuses to upload settings to a target that is not private. When the check itself
+// fails the settings stay where they are: nothing is sent on a guess.
+func ensurePrivate(ctx context.Context, tr Transport, opt SettingsOptions) error {
+	c, ok := tr.(Confidential)
+	if !ok || opt.AllowPublic {
+		return nil
+	}
+	private, err := c.Private(ctx)
+	if err != nil {
+		return fmt.Errorf("could not check that %s is private, so the settings were not uploaded: %w", tr.Where(), err)
+	}
+	if !private {
+		return fmt.Errorf("%s is not private, so the settings (account and character names, addon data) were not uploaded; make the repository private or run `ghwow sync --allow-public`", tr.Where())
+	}
 	return nil
 }

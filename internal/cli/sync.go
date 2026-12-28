@@ -16,7 +16,7 @@ import (
 func (a *App) cmdSync(ctx context.Context, args []string) error {
 	var c common
 	var repo, dir, branch, clientID string
-	var dryRun, prune bool
+	var dryRun, prune, allowPublic bool
 	fs := a.newFlags("sync")
 	c.register(fs)
 	fs.StringVar(&repo, "repo", "", "setup: GitHub repo, owner/name (private is best)")
@@ -25,6 +25,7 @@ func (a *App) cmdSync(ctx context.Context, args []string) error {
 	fs.StringVar(&clientID, "client-id", "", "setup: GitHub App client id for `ghwow auth login`")
 	fs.BoolVar(&dryRun, "dry-run", false, "show what would happen, change nothing")
 	fs.BoolVar(&prune, "prune", false, "also uninstall addons that were removed on the other side")
+	fs.BoolVar(&allowPublic, "allow-public", false, "upload the settings even if the GitHub repo is not private")
 	words, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -40,7 +41,7 @@ func (a *App) cmdSync(ctx context.Context, args []string) error {
 	case "setup":
 		return a.syncSetup(repo, dir, branch, clientID)
 	case "sync", "status", "pull", "push":
-		return a.syncRun(ctx, c, syncer.Options{Action: syncer.Action(action), DryRun: dryRun, Prune: prune})
+		return a.syncRun(ctx, c, syncer.Options{Action: syncer.Action(action), DryRun: dryRun, Prune: prune, AllowPublic: allowPublic})
 	}
 	return usagef("sync takes one of: sync, status, pull, push, setup")
 }
@@ -71,6 +72,9 @@ func (a *App) syncSetup(repo, dir, branch, clientID string) error {
 		return err
 	}
 	fmt.Fprintf(a.Out, "sync target: %s  (saved in %s)\n", tr.Where(), a.Paths.Config)
+	if root.Sync.SyncsSettings() {
+		fmt.Fprintln(a.Out, "The addons' settings (SavedVariables: account and character names, addon data) are synced too, and only to a private repo. Turn it off with `settings = false` under [sync].")
+	}
 	return nil
 }
 
@@ -225,6 +229,8 @@ func (a *App) settingsOptions(opt syncer.Options) syncer.SettingsOptions {
 		Running:   a.WoWRunning,
 		BackupDir: dir,
 		Host:      opt.Host,
+
+		AllowPublic: opt.AllowPublic,
 	}
 }
 

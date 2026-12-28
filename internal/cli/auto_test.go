@@ -186,3 +186,32 @@ func TestNotifyHookOnlyWhenThereIsSomethingToSay(t *testing.T) {
 	w.app.Notify = nil
 	w.app.notifyHook(outcome{errors: []string{"e"}}, true)
 }
+
+func TestPrelaunchReleasesOnlyAlsoHoldsBackBranchAddonsFromTheList(t *testing.T) {
+	a, b, remote := syncedPair(t)
+	a.must("postexit")
+	list := filepath.Join(remote, "p1.json")
+	data, _ := os.ReadFile(list)
+	data = []byte(strings.Replace(string(data), `"addons": [`, `"addons": [{"repo":"o/branchy","mode":"main"},`, 1))
+	if !strings.Contains(string(data), "branchy") {
+		t.Fatalf("the test edit did not apply: %s", data)
+	}
+	os.WriteFile(list, data, 0o644)
+	b.src.sha["o/branchy"] = b.src.sha["o/main-addon"]
+	b.src.tarballs["o/branchy"] = b.src.tarballs["o/main-addon"]
+	b.must("prelaunch", "--releases-only")
+	for _, ad := range b.config().Prefixes[0].Addons {
+		if ad.Repo == "o/branchy" {
+			t.Fatal("a branch addon came in through the list although releases only was asked")
+		}
+	}
+	contains(t, read(t, filepath.Join(b.dir, "prelaunch.log")), "branchy waits")
+	b.must("prelaunch")
+	found := false
+	for _, ad := range b.config().Prefixes[0].Addons {
+		found = found || ad.Repo == "o/branchy"
+	}
+	if !found {
+		t.Fatal("a normal prelaunch takes it")
+	}
+}

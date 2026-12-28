@@ -29,6 +29,12 @@ type fakeSource struct {
 	calls    []string
 	files    map[string]github.File
 	putErr   error
+	public   bool  // the sync repo is not private
+	privErr  error // asking whether it is private fails
+}
+
+func (f *fakeSource) IsPrivate(context.Context, string) (bool, error) {
+	return !f.public, f.privErr
 }
 
 func (f *fakeSource) GetFile(_ context.Context, _, path, _ string) (github.File, error) {

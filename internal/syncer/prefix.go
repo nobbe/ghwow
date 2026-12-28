@@ -25,6 +25,11 @@ type Options struct {
 	DryRun bool
 	Prune  bool // also uninstall what was removed on the other side
 	Host   string
+	// ReleasesOnly leaves addons that follow a branch (not a release) alone when they come from
+	// the other side: they are not installed and stay on offer for a manual sync.
+	ReleasesOnly bool
+	// AllowPublic is passed on to the settings sync.
+	AllowPublic bool
 }
 
 func (o Options) pulls() bool  { return o.Action == Both || o.Action == Pull }
@@ -49,6 +54,7 @@ type Result struct {
 	Added         []config.Addon // new from the other side
 	Dropped       []config.Addon // removed on the other side
 	Changed       []config.Addon // settings changed on the other side
+	Skipped       []config.Addon // from the other side, left alone because of ReleasesOnly
 	Failed        map[string]error
 	WillPush      bool
 	Pushed        bool
@@ -78,7 +84,7 @@ func List(ctx context.Context, tr Transport, store *state.Store, p *config.Prefi
 	}
 	pruned := map[string]bool{}
 	if opt.pulls() {
-		pruned = pull(ctx, p, ap, &res, opt.Prune)
+		pruned = pull(ctx, p, ap, &res, opt)
 	}
 	if opt.pushes() && res.WillPush {
 		if err := pushList(ctx, tr, res.File, token, p.Name, opt.Host, merged); err != nil {
@@ -129,7 +135,8 @@ func diff(local, merged []config.Addon) (added, changed, dropped []config.Addon)
 
 // pull brings what the other side has to this machine. An addon that could not be installed is
 // left off the list and remembered in res.Failed, so the next run tries again.
-func pull(ctx context.Context, p *config.Prefix, ap Applier, res *Result, prune bool) map[string]bool {
+func pull(ctx context.Context, p *config.Prefix, ap Applier, res *Result, opt Options) map[string]bool {
+	res.Added, res.Changed = res.holdBack(res.Added, opt), res.holdBack(res.Changed, opt)
 	for _, a := range res.Added {
 		if err := ap.Install(ctx, a); err != nil {
 			res.Failed[key(a)] = err
@@ -147,7 +154,7 @@ func pull(ctx context.Context, p *config.Prefix, ap Applier, res *Result, prune 
 		}
 	}
 	pruned := map[string]bool{}
-	if !prune {
+	if !opt.Prune {
 		return pruned
 	}
 	for _, a := range res.Dropped {
@@ -162,6 +169,23 @@ func pull(ctx context.Context, p *config.Prefix, ap Applier, res *Result, prune 
 	return pruned
 }
 
+// holdBack takes out of list what ReleasesOnly keeps from this machine (an addon that follows a
+// branch) and notes it in Skipped.
+func (r *Result) holdBack(list []config.Addon, opt Options) []config.Addon {
+	if !opt.ReleasesOnly {
+		return list
+	}
+	var keep []config.Addon
+	for _, a := range list {
+		if a.Mode == "release" {
+			keep = append(keep, a)
+		} else {
+			r.Skipped = append(r.Skipped, a)
+		}
+	}
+	return keep
+}
+
 func removeKey(list []config.Addon, k string) []config.Addon {
 	out := list[:0:0]
 	for _, a := range list {
@@ -172,16 +196,30 @@ func removeKey(list []config.Addon, k string) []config.Addon {
 	return out
 }
 
+// keepHeldBack puts into out what was held back from this machine as it was when both sides last
+// agreed (if they did), and says which those are.
+func keepHeldBack(out map[string]config.Addon, base ordered, held []config.Addon) map[string]bool {
+	skipped := map[string]bool{}
+	for _, a := range held {
+		skipped[key(a)] = true
+		if b, ok := base.get(key(a)); ok {
+			out[key(a)] = b
+		}
+	}
+	return skipped
+}
+
 // agreed is what both sides are known to agree on after a run: it becomes the base of the next.
 // An addon that was removed on the other side but kept here (no --prune) stays in it, so that it
 // keeps being offered for removal and is never pushed back.
 func agreed(base []config.Addon, p *config.Prefix, remote, merged []config.Addon, res Result, pruned map[string]bool, opt Options) []config.Addon {
 	here, rem, bo := newOrdered(p.Addons), newOrdered(remote), newOrdered(base)
 	out := map[string]config.Addon{}
+	skipped := keepHeldBack(out, bo, res.Skipped)
 	for _, a := range merged {
 		_, onRemote := rem.get(key(a))
 		_, onHere := here.get(key(a))
-		if onRemote && onHere && res.Failed[key(a)] == nil {
+		if onRemote && onHere && res.Failed[key(a)] == nil && !skipped[key(a)] {
 			out[key(a)] = a
 		}
 	}
