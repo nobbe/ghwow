@@ -20,6 +20,10 @@ type Repo struct {
 	PushedAt      string   `json:"pushed_at"`
 	Language      string   `json:"language"`
 	Topics        []string `json:"topics"`
+	Private       bool     `json:"private"`
+	Permissions   struct {
+		Push bool `json:"push"`
+	} `json:"permissions"`
 }
 
 // SearchRepos searches repositories (q is GitHub's search syntax). With byStars the most starred

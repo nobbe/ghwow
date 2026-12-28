@@ -32,6 +32,11 @@ type Service struct {
 	Starring search.Stars
 	// Log, if set, is told what the window does and how long it took.
 	Log *applog.Log
+	// Access is GitHub as the sync needs it (who is logged in, the sync repo); Login logs in through
+	// the browser, and Whence says where the token comes from. nil leaves the check out.
+	Access Access
+	Login  func(ctx context.Context, refresh bool, show func(LoginCode)) error
+	Whence func(ctx context.Context) string
 }
 
 // Client is one WoW client that can be chosen.

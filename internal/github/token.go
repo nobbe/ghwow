@@ -34,13 +34,24 @@ type GhToken struct {
 	// Run returns the output of `gh auth token`; nil runs the real thing.
 	Run func(ctx context.Context) ([]byte, error)
 
-	once sync.Once
+	mu   sync.Mutex
+	done bool
 	tok  string
+}
+
+// Forget makes the next Token ask gh again: after a login the token that was read before (none) is
+// stale.
+func (g *GhToken) Forget() {
+	g.mu.Lock()
+	g.done, g.tok = false, ""
+	g.mu.Unlock()
 }
 
 // Token implements TokenSource.
 func (g *GhToken) Token(ctx context.Context) (string, error) {
-	g.once.Do(func() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.done {
 		run := g.Run
 		if run == nil {
 			run = runGh
@@ -48,7 +59,8 @@ func (g *GhToken) Token(ctx context.Context) (string, error) {
 		if out, err := run(ctx); err == nil {
 			g.tok = strings.TrimSpace(string(out))
 		}
-	})
+		g.done = true
+	}
 	return g.tok, nil
 }
 

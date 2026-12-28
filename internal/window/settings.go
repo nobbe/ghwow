@@ -29,10 +29,15 @@ func (w *window) openSettings() {
 		w.settingsErr = err.Error()
 	}
 	w.settingsOpen = true
+	w.gh = ghState{}
+	if err == nil && st.Sync != "" {
+		w.checkGitHub()
+	}
 	w.app.RequestUpdate()
 }
 
 func (w *window) closeSettings() {
+	w.stopLogin()
 	w.settingsOpen = false
 	w.app.RequestUpdate()
 }
@@ -87,6 +92,7 @@ func (w *window) settingsDialog() ui.View {
 			}),
 			hint("The saved settings of your addons (SavedVariables) go to "+st.Sync+" with the addon list. Off: only the list is synced."),
 		)
+		body = append(body, w.githubStatus()...)
 	}
 	if w.settingsErr != "" {
 		body = append(body, ui.Label(w.settingsErr).Style(modern.Warning).WrapMode(gui.WrapWordChar))

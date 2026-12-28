@@ -91,6 +91,7 @@ type request struct {
 	body                 []byte
 	limit                int64
 	timeout              time.Duration
+	header               *http.Header // if set, gets the headers of the answer
 }
 
 func (c *Client) newRequest(ctx context.Context, r request) (*http.Request, error) {
@@ -167,6 +168,9 @@ func (c *Client) exchange(ctx context.Context, r request) ([]byte, int, error) {
 		return nil, 0, fmt.Errorf("GitHub %s: %w", r.path, err)
 	}
 	defer resp.Body.Close()
+	if r.header != nil {
+		*r.header = resp.Header.Clone()
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, resp.StatusCode, apiError(r.path, resp)
 	}

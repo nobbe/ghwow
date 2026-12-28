@@ -91,3 +91,24 @@ func TestChainAndWhere(t *testing.T) {
 		t.Fatal("a failing source stops the chain")
 	}
 }
+
+func TestGhTokenForgetAsksAgain(t *testing.T) {
+	n := 0
+	g := &GhToken{Run: func(context.Context) ([]byte, error) {
+		n++
+		if n == 1 {
+			return nil, errors.New("not logged in")
+		}
+		return []byte("tok\n"), nil
+	}}
+	if tok, _ := g.Token(context.Background()); tok != "" {
+		t.Fatal(tok)
+	}
+	if tok, _ := g.Token(context.Background()); tok != "" || n != 1 {
+		t.Fatal("asked again without being told to")
+	}
+	g.Forget()
+	if tok, _ := g.Token(context.Background()); tok != "tok" {
+		t.Fatal(tok)
+	}
+}

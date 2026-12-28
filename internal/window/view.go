@@ -66,7 +66,8 @@ type window struct {
 	settings     app.Settings  // what the settings dialog shows
 	settingsOpen bool
 	settingsErr  string
-	autoUpdate   bool // install the updates a check finds when a client is opened
+	gh           ghState // what the settings dialog knows about GitHub
+	autoUpdate   bool    // install the updates a check finds when a client is opened
 	foundM       *foundModel
 	logoImg      image.Image
 	choices      *gui.SliceListModel[wui.DropDownItem]

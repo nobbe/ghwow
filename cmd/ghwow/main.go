@@ -97,7 +97,11 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 		},
 	}
 	// The window keeps watching for Battle.net and the game while it is open.
-	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src, Log: lg}, func(ctx context.Context) { _ = a.Watch(ctx) })
+	a.GUI = guiFor(&app.Service{Paths: paths, Source: src, Finder: src, Starring: src, Log: lg,
+		Access: src,
+		Login:  ghLogin(gh),
+		Whence: whence(gh, login),
+	}, func(ctx context.Context) { _ = a.Watch(ctx) })
 	return a, nil
 }
 
@@ -120,4 +124,23 @@ func main() {
 	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	exit(code)
+}
+
+// ghLogin is the login in the browser, through the gh tool.
+func ghLogin(gh *github.GhToken) func(ctx context.Context, refresh bool, show func(app.LoginCode)) error {
+	return func(ctx context.Context, refresh bool, show func(app.LoginCode)) error {
+		err := github.GhLogin(ctx, refresh, "repo", func(d github.DeviceCode) {
+			show(app.LoginCode{Code: d.UserCode, URL: d.VerificationURI})
+		})
+		gh.Forget() // the token it had read (none, or one without the permission) is old now
+		return err
+	}
+}
+
+// whence says where the token in use comes from.
+func whence(gh *github.GhToken, login *github.Login) func(ctx context.Context) string {
+	return func(ctx context.Context) string {
+		s, _ := github.Where(ctx, gh, login)
+		return string(s)
+	}
 }

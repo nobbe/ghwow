@@ -8,6 +8,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"ghwow/internal/app"
+	"ghwow/internal/github"
 )
 
 func TestRunVersion(t *testing.T) {
@@ -130,5 +133,31 @@ func TestHasDisplay(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
 	if !hasDisplay() {
 		t.Fatal("Wayland")
+	}
+}
+
+func TestGhLoginHandsTheCodeOnAndForgetsTheOldToken(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"code: AB12-CD34\"\n"), 0o755)
+	t.Setenv("PATH", dir)
+	n := 0
+	gh := &github.GhToken{Run: func(context.Context) ([]byte, error) { n++; return []byte("t"), nil }}
+	gh.Token(context.Background())
+	var got app.LoginCode
+	if err := ghLogin(gh)(context.Background(), false, func(c app.LoginCode) { got = c }); err != nil || got.Code != "AB12-CD34" {
+		t.Fatal(err, got)
+	}
+	gh.Token(context.Background())
+	if n != 2 {
+		t.Errorf("gh was asked %d times; the login should have made it ask again", n)
+	}
+}
+
+func TestWhenceNamesTheSource(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	gh := &github.GhToken{Run: func(context.Context) ([]byte, error) { return []byte("t"), nil }}
+	if got := whence(gh, nil)(context.Background()); got != string(github.FromGh) {
+		t.Errorf("%q", got)
 	}
 }
