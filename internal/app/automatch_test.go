@@ -179,3 +179,24 @@ func TestMatchIsCompleteOnlyWhenNothingWasLeftOut(t *testing.T) {
 		t.Error("a search that failed leaves it incomplete")
 	}
 }
+
+// plenty is GitHub when more repositories have the name than a search hands over.
+type plenty struct{ searchable }
+
+func (plenty) SearchRepos(context.Context, string, int, bool) ([]github.Repo, error) {
+	var out []github.Repo
+	for i := 0; i < 2*matchLimit; i++ { // more than a search by name hands over
+		out = append(out, github.Repo{FullName: "o/r" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Name: "x", DefaultBranch: "main", Description: "wow addon"})
+	}
+	return out, nil
+}
+
+func TestMatchIsNotCompleteWhenTheSearchByNameWasCutShort(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.s.Finder = plenty{searchable{&finder{}}}
+	res, err := e.s.Match(context.Background(), "p/forever", Row{Repo: "New", Local: true})
+	if err != nil || res.Complete {
+		t.Fatalf("%+v %v", res, err)
+	}
+}

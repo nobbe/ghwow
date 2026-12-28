@@ -108,14 +108,15 @@ func candidates(ctx context.Context, sr *search.Searcher, r Row, q search.Query)
 	}
 	var hits []search.Hit
 	var nameErr error
+	more := false // GitHub or the limit left results out of a search by name
 	for _, w := range words {
 		q.Terms, q.Limit = w, matchLimit
 		page, err := sr.FindPage(ctx, q)
-		hits, nameErr = append(hits, page.Hits...), cmpErr(nameErr, err)
+		hits, nameErr, more = append(hits, page.Hits...), cmpErr(nameErr, err), more || page.More
 	}
 	byFile, fileWhole, fileErr := sr.FindByFolder(ctx, r.Repo)
 	hits = dedupe(append(byFile, hits...)) // the ones that have the folder come first
-	whole := fileWhole && nameErr == nil && len(hits) <= matchCap
+	whole := fileWhole && nameErr == nil && !more && len(hits) <= matchCap
 	if len(hits) > matchCap {
 		hits = hits[:matchCap]
 	}
