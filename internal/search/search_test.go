@@ -1,15 +1,19 @@
 package search
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"strings"
 	"sync"
 	"testing"
 
 	"ghwow/internal/cache"
 	"ghwow/internal/github"
+	"ghwow/internal/icon"
 )
 
 var errBoom = errors.New("boom")
@@ -251,8 +255,8 @@ func TestInspectRootAddonKnownTocsReleasesAndErrors(t *testing.T) {
 		t.Fatalf("a root addon needs no subdir: %+v", i)
 	}
 	reads := f.reads
-	if i := s.Inspect(ctx, Hit{Repo: repo("o/Known", 1), KnownTocs: []string{"B/B.toc"}}, q); !i.Compat || fmt.Sprint(i.Subdirs) != "[B]" || i.Mode != "release" || i.ReleaseFlavor || f.reads != reads {
-		t.Fatalf("known tocs are not read again: %+v", i)
+	if i := s.Inspect(ctx, Hit{Repo: repo("o/Known", 1), KnownTocs: []string{"B/B.toc"}}, q); !i.Compat || fmt.Sprint(i.Subdirs) != "[B]" || i.Mode != "release" || i.ReleaseFlavor || f.reads > reads+1 {
+		t.Fatalf("known tocs are only read once more, for the details: %+v", i)
 	}
 	if i := s.Inspect(ctx, Hit{Repo: repo("o/Rel", 1)}, q); !i.Compat || !i.ReleaseFlavor || i.Mode != "release" {
 		t.Fatalf("a zip made for the flavor counts: %+v", i)
@@ -328,5 +332,50 @@ func TestSortByStarsKeepsTheOrderOfEqualOnes(t *testing.T) {
 	}
 	if strings.Join(got, "") != "bdac" {
 		t.Fatal(got)
+	}
+}
+
+func TestDescribeReadsTheTocAndTheIcon(t *testing.T) {
+	pic := image.NewNRGBA(image.Rect(0, 0, 100, 60))
+	for i := range pic.Pix {
+		pic.Pix[i] = 255
+	}
+	toc := "## Interface: 16001\n## Title: |cff00ff00Fine|r Addon\n## Author: Someone\n## Notes: Does it all.\n## Version: 2.1\n" +
+		"## IconTexture: Interface\\AddOns\\A\\art\\logo\n"
+	f := &fake{
+		repos: map[string][]github.Repo{"a topic:world-of-warcraft": {repo("o/A", 9, "wow"), repo("o/B", 4, "wow"), repo("o/C", 1, "wow")}},
+		trees: map[string][]github.TreeEntry{
+			"o/A": tree("A/A.toc", "A/art/logo.png"), "o/B": tree("B/B.toc"), "o/C": tree("C/C.toc", "C/art/logo.png")},
+		files: map[string]string{
+			"o/A|A/A.toc": toc, "o/A|A/art/logo.png": string(icon.PNG(pic)),
+			"o/B|B/B.toc": "## Interface: 16001\n## IconTexture: Interface\\Icons\\Trade_Fishing\n## Title: B\n",
+			"o/C|C/C.toc": strings.Replace(toc, "AddOns\\A\\", "AddOns\\C\\", 1), "o/C|C/art/logo.png": "not a picture",
+		},
+	}
+	s := &Searcher{Src: f}
+	infos, err := s.Run(context.Background(), Query{Terms: "a", Limit: 5, Interface: 16001}, nil)
+	if err != nil || len(infos) != 3 {
+		t.Fatal(infos, err)
+	}
+	a := infos[0]
+	if a.Title != "Fine Addon" || a.Author != "Someone" || a.Notes != "Does it all." || a.Version != "2.1" {
+		t.Fatalf("%+v", a)
+	}
+	img, err := png.Decode(bytes.NewReader(a.Icon))
+	if err != nil || img.Bounds().Dx() != iconSide || img.Bounds().Dy() != iconSide*60/100 {
+		t.Fatalf("a small picture of the icon: %v %v", img, err)
+	}
+	if infos[1].Title != "B" || infos[1].Icon != nil {
+		t.Fatalf("the game's own icons are not in a repository: %+v", infos[1])
+	}
+	if infos[2].Title != "Fine Addon" || infos[2].Icon != nil {
+		t.Fatalf("a picture that cannot be read is no icon: %+v", infos[2])
+	}
+	// a missing .toc file and a missing icon file are no errors either
+	delete(f.files, "o/A|A/art/logo.png")
+	delete(f.files, "o/B|B/B.toc")
+	infos, _ = s.Run(context.Background(), Query{Terms: "a", Limit: 5, Interface: 16001, Fresh: true}, nil)
+	if infos[0].Title == "" || infos[0].Icon != nil || infos[1].Compat {
+		t.Fatalf("%+v %+v", infos[0], infos[1])
 	}
 }

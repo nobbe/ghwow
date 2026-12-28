@@ -10,6 +10,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"image"
 	"image/color"
 	"log"
 	"os"
@@ -53,10 +54,15 @@ type window struct {
 	found   []app.Found
 	foundM  foundModel
 	choices *gui.SliceListModel[wui.DropDownItem]
+	opened  map[string]bool // lines that are open: the whole text is shown
+	pics    map[string]image.Image
+	stars   map[string]app.RepoStars // of the installed addons, when they are known
+	asking  bool                     // the stars are being looked up
 }
 
 func newWindow(svc *app.Service) *window {
-	return &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(),
+	return &window{svc: svc, rowsM: rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
+		stars:   map[string]app.RepoStars{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
 }
 
@@ -102,12 +108,41 @@ func (w *window) open(key string) {
 func (w *window) set(rows []app.Row, msg string, good bool) {
 	w.rows, w.message, w.good = rows, msg, good
 	w.rowsM.SetItems(w.shown())
+	w.askStars()
+}
+
+// askStars looks up the stars of the addons that are shown without them, in the background. It
+// does not stop the buttons: the stars come in when they come.
+func (w *window) askStars() {
+	var missing []string
+	for _, r := range w.rows {
+		if _, ok := w.stars[r.Repo]; !ok {
+			missing = append(missing, r.Repo)
+		}
+	}
+	if w.asking || len(missing) == 0 {
+		return
+	}
+	w.asking = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		got := w.svc.Stars(ctx, missing)
+		w.app.Post(func() {
+			w.asking = false
+			for r, s := range got {
+				w.stars[r] = s
+			}
+			w.rowsM.SetItems(w.shown())
+			w.app.RequestUpdate()
+		})
+	}()
 }
 
 func (w *window) shown() []app.Row {
 	var out []app.Row
 	for _, r := range w.rows {
-		if w.filter == "" || strings.Contains(strings.ToLower(r.Repo), strings.ToLower(w.filter)) {
+		if w.filter == "" || strings.Contains(strings.ToLower(r.Repo+" "+r.Title+" "+r.Author), strings.ToLower(w.filter)) {
 			out = append(out, r)
 		}
 	}
@@ -216,10 +251,11 @@ func statusStyle(r app.Row) string {
 
 func (w *window) table() ui.View {
 	return wui.TableView[app.Row](w.rowsM,
-		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Repo, "") }).Width(320).Expand(true),
+		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, r app.Row) ui.View { return w.nameCell(w.rowEntry(r), w.refreshRows) }).Width(nameWidth),
+		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, r app.Row) ui.View { return w.rowStars(r) }).Width(110),
 		wui.TableColumn("mode", "Mode", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Mode, modern.MutedText) }).Width(90),
 		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Installed, modern.MutedText) }).Width(110),
-		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(190),
+		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(170).Expand(true),
 	).ID("addons")
 }
 
@@ -336,4 +372,45 @@ func parseHex(h string, fallback color.Color) color.Color {
 		return fallback
 	}
 	return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
+}
+
+func (w *window) refreshRows() { w.rowsM.SetItems(w.shown()) }
+
+// rowEntry is what an installed addon's line says.
+func (w *window) rowEntry(r app.Row) entry {
+	e := entry{id: r.Repo, repo: r.Repo, title: r.Title, author: r.Author, icon: r.Icon, brief: r.Notes, full: r.Notes}
+	e.extra = append(e.extra, versionLine(r.Version)...)
+	if f := joinFolders(r.Folders); f != "" {
+		e.extra = append(e.extra, "Installed as "+f)
+	}
+	if s, ok := w.stars[r.Repo]; ok && s.Starred {
+		e.extra = append(e.extra, "You have starred this on GitHub")
+	}
+	return e
+}
+
+// rowStars is the star column of an installed addon: a dash until GitHub has said.
+func (w *window) rowStars(r app.Row) ui.View {
+	s, ok := w.stars[r.Repo]
+	if !ok {
+		return cell("-", modern.MutedText)
+	}
+	return w.starButton(s.Count, s.Starred, func() { w.starRow(r.Repo, s) })
+}
+
+// starRow stars or unstars an installed addon, as asked by pressing its star.
+func (w *window) starRow(repo string, was app.RepoStars) {
+	on := !was.Starred
+	w.task(map[bool]string{true: "Starring ", false: "Removing the star from "}[on]+repo, func(ctx context.Context, _ string) (func(), string, bool, error) {
+		if err := w.svc.SetStar(ctx, repo, on); err != nil {
+			return nil, "", false, fmt.Errorf("%s: %w (the login may not be allowed to star)", repo, err)
+		}
+		return func() {
+			s := w.stars[repo]
+			s.Starred = on
+			s.Count = max(0, s.Count+map[bool]int{true: 1, false: -1}[on])
+			w.stars[repo] = s
+			w.refreshRows()
+		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + repo, true, nil
+	})
 }

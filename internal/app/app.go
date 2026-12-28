@@ -83,6 +83,7 @@ type Row struct {
 	Kind              Kind
 	Folders           []string
 	Err               string
+	Details           // what the installed addon's own .toc says
 }
 
 // Text is the status as words.
@@ -132,9 +133,10 @@ func (s *Service) target(key string) (*target, error) {
 	return nil, fmt.Errorf("no client %q in the config", key)
 }
 
-func rowFromState(a config.Addon, sess *install.Session) Row {
+func rowFromState(a config.Addon, sess *install.Session, addonsDir string) Row {
 	e, _ := sess.Get(a.Repo)
-	r := Row{Repo: a.Repo, Mode: a.Mode, Installed: install.Short(e.Version), Latest: "", Folders: e.Folders}
+	r := Row{Repo: a.Repo, Mode: a.Mode, Installed: install.Short(e.Version), Latest: "", Folders: e.Folders,
+		Details: localDetails(addonsDir, e.Folders)}
 	if e.Incompatible != "" {
 		r.Kind = NotForClient
 	}
@@ -150,7 +152,7 @@ func (s *Service) Rows(key string) ([]Row, error) {
 	addons := t.view.Ref.Prefix.Addons
 	rows := make([]Row, len(addons))
 	for i, a := range addons {
-		rows[i] = rowFromState(a, t.sess)
+		rows[i] = rowFromState(a, t.sess, t.view.AddonsDir)
 	}
 	return rows, nil
 }
@@ -176,15 +178,15 @@ func (s *Service) Check(ctx context.Context, key string) ([]Row, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			rows[i] = checkOne(ctx, inst, t.sess, a)
+			rows[i] = checkOne(ctx, inst, t.sess, a, t.view.AddonsDir)
 		}()
 	}
 	wg.Wait()
 	return rows, ctx.Err()
 }
 
-func checkOne(ctx context.Context, inst *install.Installer, sess *install.Session, a config.Addon) Row {
-	r := rowFromState(a, sess)
+func checkOne(ctx context.Context, inst *install.Installer, sess *install.Session, a config.Addon, addonsDir string) Row {
+	r := rowFromState(a, sess, addonsDir)
 	st, err := inst.Check(ctx, sess, a)
 	if err != nil {
 		first, _, _ := strings.Cut(err.Error(), "\n")

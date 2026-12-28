@@ -24,6 +24,9 @@ type Info struct {
 	Mode          string   `json:"mode"` // release or main
 	ReleaseFlavor bool     `json:"release_flavor,omitempty"`
 	Error         string   `json:"error,omitempty"`
+	// what the addon's own .toc says (see describe)
+	Title, Author, Notes, Version string `json:",omitempty"`
+	Icon                          []byte `json:",omitempty"` // a small PNG
 }
 
 // noiseDirs hold no addon of their own: libraries, tests, documentation.
@@ -102,6 +105,9 @@ func (s *Searcher) inspectUncached(ctx context.Context, h Hit, q Query) Info {
 	ifaces := map[int]bool{}
 	info.Subdirs = s.compatFolders(ctx, h, q, folders, ifaces)
 	info.Compat = len(info.Subdirs) > 0
+	if info.Compat {
+		s.describe(ctx, &info, info.Subdirs[0], folders[info.Subdirs[0]], tree)
+	}
 	if len(info.Subdirs) == 1 && info.Subdirs[0] == "" {
 		info.Subdirs = nil // an addon in the root needs no subdir
 	}
@@ -210,19 +216,7 @@ func (s *Searcher) readFolder(ctx context.Context, repo, branch, folder string, 
 	if stem == "" {
 		stem = repo[strings.LastIndex(repo, "/")+1:]
 	}
-	sorted := append([]string(nil), tocs...)
-	sort.Slice(sorted, func(i, j int) bool {
-		mi := strings.EqualFold(sorted[i][strings.LastIndex(sorted[i], "/")+1:], stem+".toc")
-		mj := strings.EqualFold(sorted[j][strings.LastIndex(sorted[j], "/")+1:], stem+".toc")
-		if mi != mj {
-			return mi
-		}
-		return sorted[i] < sorted[j]
-	})
-	if len(sorted) > maxTocs {
-		sorted = sorted[:maxTocs]
-	}
-	for _, p := range sorted {
+	for _, p := range sortTocs(tocs, stem)[:min(len(tocs), maxTocs)] {
 		text, err := s.Src.RawFile(ctx, repo, p, branch)
 		if err != nil {
 			continue
@@ -283,4 +277,18 @@ func (i Info) Entry() (config.Addon, error) {
 		}
 	}
 	return config.CleanEntry(raw)
+}
+
+// sortTocs puts the .toc named like the folder first, then the others by name.
+func sortTocs(tocs []string, stem string) []string {
+	sorted := append([]string(nil), tocs...)
+	sort.Slice(sorted, func(i, j int) bool {
+		mi := strings.EqualFold(sorted[i][strings.LastIndex(sorted[i], "/")+1:], stem+".toc")
+		mj := strings.EqualFold(sorted[j][strings.LastIndex(sorted[j], "/")+1:], stem+".toc")
+		if mi != mj {
+			return mi
+		}
+		return sorted[i] < sorted[j]
+	})
+	return sorted
 }

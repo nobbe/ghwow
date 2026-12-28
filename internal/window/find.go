@@ -5,12 +5,9 @@ package window
 import (
 	"context"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/golang-gui/goui/gui"
-	"github.com/golang-gui/goui/icon/svg"
 	"github.com/golang-gui/goui/layout"
 	"github.com/golang-gui/goui/theme/modern"
 	"github.com/golang-gui/goui/ui"
@@ -122,14 +119,43 @@ func (w *window) markFound(repo string, change func(*app.Found)) {
 func (w *window) foundTable() ui.View {
 	return wui.TableView[app.Found](w.foundM,
 		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, f app.Found) ui.View {
-			return ui.VBox(ui.Label(f.Repo), ui.Label(truncate(f.Desc, 90)).Style(modern.MutedText)).Spacing(2).Padding(8)
-		}).Width(380).Expand(true),
-		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, f app.Found) ui.View { return w.starCell(f) }).Width(110),
+			return w.nameCell(foundEntry(f), func() { w.foundM.SetItems(w.found) })
+		}).Width(nameWidth),
+		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, f app.Found) ui.View {
+			return w.starButton(f.Stars, f.Starred, func() { w.toggleStar(f) })
+		}).Width(110),
 		wui.TableColumn("mode", "Install", func(_ widgets.TableRow, f app.Found) ui.View {
 			return cell(f.Mode, modern.MutedText)
 		}).Width(80),
-		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View { return w.foundActions(f) }).Width(110),
+		wui.TableColumn("act", "", func(_ widgets.TableRow, f app.Found) ui.View { return w.foundActions(f) }).Width(110).Expand(true),
 	).ID("found")
+}
+
+// foundEntry is what a search result's line says.
+func foundEntry(f app.Found) entry {
+	e := entry{id: "find:" + f.Repo, repo: f.Repo, title: f.Title, author: f.Author, icon: f.Icon}
+	e.brief = f.Notes
+	if e.brief == "" {
+		e.brief = f.Desc
+	}
+	e.full = f.Notes
+	if f.Desc != "" && f.Desc != f.Notes {
+		if e.full != "" {
+			e.extra = append(e.extra, "On GitHub: "+f.Desc)
+		} else {
+			e.full = f.Desc
+		}
+	}
+	e.extra = append(e.extra, versionLine(f.Version)...)
+	how := "Installs from the latest " + f.Mode
+	if f.Mode == "main" {
+		how = "Installs the main branch (no release)"
+	}
+	e.extra = append(e.extra, how)
+	if m := joinFolders(f.Subdirs); m != "" {
+		e.extra = append(e.extra, "Folders in the repository: "+m)
+	}
+	return e
 }
 
 func (w *window) foundActions(f app.Found) ui.View {
@@ -137,33 +163,6 @@ func (w *window) foundActions(f app.Found) ui.View {
 		return cell("installed", modern.Success)
 	}
 	return ui.HBox(ui.Button("Add").Enabled(!w.busy).OnClick(func() { w.addFound(f) })).Padding(4)
-}
-
-// The star is drawn, so it does not depend on the font having one: filled for a repository the
-// user has starred, an outline for one they have not.
-const starPath = "M12 2.5 L14.7 8.8 L21.5 9.4 L16.4 13.9 L17.9 20.6 L12 17.1 L6.1 20.6 L7.6 13.9 L2.5 9.4 L9.3 8.8 Z"
-
-var (
-	starFilled = mustIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="` + starPath + `" fill="#F2B632" stroke="#F2B632" stroke-width="1.2" stroke-linejoin="round"/></svg>`)
-	starEmpty  = mustIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="` + starPath + `" fill="none" stroke="#9AA0AC" stroke-width="1.6" stroke-linejoin="round"/></svg>`)
-)
-
-func mustIcon(text string) *svg.Source {
-	src, err := svg.Parse(strings.NewReader(text))
-	if err != nil {
-		panic(err) // the text is part of the program
-	}
-	return src.WithRawColors()
-}
-
-// starCell is the star count with the star beside it; pressing it stars or unstars.
-func (w *window) starCell(f app.Found) ui.View {
-	icon := starEmpty
-	if f.Starred {
-		icon = starFilled
-	}
-	content := ui.HBox(ui.Icon(icon).Size(18), ui.Label(strconv.Itoa(f.Stars))).Spacing(6).CrossAlign(layout.CrossCenter)
-	return ui.HBox(ui.Button().Content(content).Enabled(!w.busy).OnClick(func() { w.toggleStar(f) })).Padding(4)
 }
 
 // findBar is the search box and its button.

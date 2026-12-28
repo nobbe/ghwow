@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 var (
@@ -30,6 +31,45 @@ func TocInterfaces(text string) map[int]bool {
 		}
 	}
 	return nums
+}
+
+var (
+	tocField   = regexp.MustCompile(`^##\s*([A-Za-z][\w]*)\s*:\s*(.*)$`)
+	gameCode   = regexp.MustCompile(`\|c[0-9a-fA-F]{8}|\|r|\|T[^|]*\|t|\|A[^|]*\|a|\|H[^|]*\|h|\|K[^|]*\|k`)
+	maxTocText = 600 // runes kept of one field
+)
+
+// TocFields returns the "## Key: value" lines of a .toc file, by lower case key (the first line of a
+// key counts; keys with a language, such as Title-deDE, are left out). The values are cleaned for
+// showing: the game's colour codes and textures are removed, and so is anything that is not
+// printable, since the text can come from a repository nobody has vetted.
+func TocFields(text string) map[string]string {
+	fields := map[string]string{}
+	for _, line := range strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n") {
+		m := tocField.FindStringSubmatch(strings.TrimRight(line, "\r"))
+		if m == nil {
+			continue
+		}
+		if k := strings.ToLower(m[1]); fields[k] == "" {
+			fields[k] = cleanTocText(m[2])
+		}
+	}
+	return fields
+}
+
+func cleanTocText(s string) string {
+	s = strings.ReplaceAll(gameCode.ReplaceAllString(s, ""), "|n", " ")
+	s = strings.ReplaceAll(s, "||", "|")
+	s = strings.Map(func(r rune) rune {
+		if r == ' ' || unicode.IsPrint(r) && !unicode.Is(unicode.Bidi_Control, r) {
+			return r
+		}
+		return -1
+	}, s)
+	if r := []rune(s); len(r) > maxTocText {
+		s = string(r[:maxTocText]) + "..."
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // tocMeta reads all .toc files of an addon folder: the Interface numbers they list and the names

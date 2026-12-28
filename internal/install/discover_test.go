@@ -178,3 +178,30 @@ func sorted(s []string) []string {
 	}
 	return out
 }
+
+func TestTocFields(t *testing.T) {
+	text := "\ufeff## Interface: 11508\r\n## Title: |cff00ff00Nice|r |TInterface\\Icons\\x:16|t Addon\r\n## Title-deDE: Hübsch\r\n" +
+		"## Author:  Some  Body \r\n## Notes: Does things.|nSecond line \x1b]0;pwned\x07 end \u202e\r\n## Notes: ignored second\r\n" +
+		"## IconTexture: Interface\\AddOns\\Nice\\icon\r\n## Version: @project-version@\r\n#comment\r\n## X-Website: https://example.org\r\n"
+	f := TocFields(text)
+	want := map[string]string{"interface": "11508", "title": "Nice Addon", "title-dede": "", "author": "Some Body",
+		"notes": "Does things. Second line ]0;pwned end", "icontexture": `Interface\AddOns\Nice\icon`, "version": "@project-version@"}
+	for k, v := range want {
+		if k == "title-dede" {
+			if _, ok := f[k]; ok {
+				t.Errorf("a key with a language is left out")
+			}
+			continue
+		}
+		if f[k] != v {
+			t.Errorf("%s = %q, want %q", k, f[k], v)
+		}
+	}
+	long := TocFields("## Notes: " + strings.Repeat("x", 2000))["notes"]
+	if len([]rune(long)) != maxTocText+3 {
+		t.Errorf("long text is cut: %d", len(long))
+	}
+	if len(TocFields("")) != 0 {
+		t.Error("empty")
+	}
+}

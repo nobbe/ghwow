@@ -7,14 +7,18 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"ghwow/internal/config"
 	"ghwow/internal/github"
+	"ghwow/internal/icon"
 	"ghwow/internal/lock"
 	"ghwow/internal/search"
 )
@@ -284,7 +288,11 @@ func TestUpdateWaitsForAnotherRunAndGivesUp(t *testing.T) {
 }
 
 // finder is GitHub's search with two repositories: one with an addon for forever, one without.
-type finder struct{ failSearch error }
+type finder struct {
+	failSearch error
+	stars      map[string]int // GetRepo; a repository that is not here is not found
+	asked      atomic.Int32
+}
 
 func (f *finder) SearchRepos(context.Context, string, int, bool) ([]github.Repo, error) {
 	return []github.Repo{
@@ -296,7 +304,11 @@ func (f *finder) SearchRepos(context.Context, string, int, bool) ([]github.Repo,
 func (f *finder) SearchCode(context.Context, string) ([]github.CodeHit, error) {
 	return nil, errors.New("x")
 }
-func (f *finder) GetRepo(context.Context, string) (github.Repo, error) {
+func (f *finder) GetRepo(_ context.Context, r string) (github.Repo, error) {
+	f.asked.Add(1)
+	if n, ok := f.stars[r]; ok {
+		return github.Repo{FullName: r, Stars: n}, nil
+	}
 	return github.Repo{}, errors.New("x")
 }
 func (f *finder) Tree(_ context.Context, r, _ string) ([]github.TreeEntry, error) {
@@ -451,4 +463,88 @@ func tarOf(t *testing.T, files map[string]string) []byte {
 	zw.Write(raw.Bytes())
 	zw.Close()
 	return gz.Bytes()
+}
+
+func pngOf(w, h int) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	return icon.PNG(img)
+}
+
+func TestRowsShowWhatTheTocSaysAndItsIcon(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.s.Update(context.Background(), "p/forever", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	addons := filepath.Join(e.dir, "f")
+	toc := "## Interface: 16001\n## Title: |cff00ff00Fine|r\n## Author: Someone\n## Notes: Does it all.\n## Version: 1.2\n" +
+		"## IconTexture: Interface\\AddOns\\a\\ART\\Logo\n"
+	os.WriteFile(filepath.Join(addons, "A", "A.toc"), []byte(toc), 0o644)
+	os.MkdirAll(filepath.Join(addons, "A", "art"), 0o755)
+	os.WriteFile(filepath.Join(addons, "A", "art", "logo.png"), pngOf(100, 50), 0o644)
+	rows, err := e.s.Rows("p/forever")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rows[0]
+	if r.Title != "Fine" || r.Author != "Someone" || r.Notes != "Does it all." || r.Version != "1.2" {
+		t.Fatalf("%+v", r.Details)
+	}
+	img, err := png.Decode(bytes.NewReader(r.Icon))
+	if err != nil || img.Bounds().Dx() != iconSide || img.Bounds().Dy() != iconSide/2 {
+		t.Fatalf("a small icon: %v %v", img, err)
+	}
+	if rows[1].Title != "" || rows[1].Icon != nil {
+		t.Fatalf("an addon that is not installed has no details: %+v", rows[1])
+	}
+	checked, _ := e.s.Check(context.Background(), "p/forever")
+	if checked[0].Title != "Fine" {
+		t.Fatal("checked rows have the details too")
+	}
+}
+
+func TestLocalDetailsStayInTheAddonsFolder(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "X"), 0o755)
+	os.WriteFile(filepath.Join(dir, "X", "X.toc"), []byte("## Title: X\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "outside.toc"), []byte("## Title: outside\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "X", "big.toc"), make([]byte, 2<<20), 0o644)
+	if d := localDetails(filepath.Join(dir, "X"), []string{"..", ".", "", "a/b"}); d.Title != "" {
+		t.Fatalf("odd folder names are skipped: %+v", d)
+	}
+	if d := localDetails(dir, []string{"Gone", "X"}); d.Title != "X" {
+		t.Fatalf("the first folder with a toc: %+v", d)
+	}
+	os.Remove(filepath.Join(dir, "X", "X.toc"))
+	if d := localDetails(dir, []string{"X"}); d.Title != "" {
+		t.Fatalf("a toc that is too big is not read: %+v", d)
+	}
+	if tocOf(filepath.Join(dir, "none"), "none") != "" || tocOf(filepath.Join(dir, "empty"), "x") != "" {
+		t.Fatal("no folder, no toc")
+	}
+}
+
+func TestStarsOfWhatIsInstalled(t *testing.T) {
+	e := newEnv(t)
+	if got := e.s.Stars(context.Background(), []string{"o/a"}); len(got) != 0 {
+		t.Fatalf("without GitHub there is nothing: %v", got)
+	}
+	st := e.finding()
+	fd := &finder{stars: map[string]int{"o/a": 9, "o/new": 40}}
+	e.s.Finder = fd
+	got := e.s.Stars(context.Background(), []string{"o/a", "o/new", "o/gone"})
+	if len(got) != 2 || got["o/a"] != (RepoStars{9, false}) || got["o/new"] != (RepoStars{40, true}) {
+		t.Fatalf("%v", got)
+	}
+	asked := fd.asked.Load()
+	fd.stars["o/a"] = 10
+	if got := e.s.Stars(context.Background(), []string{"o/a"}); got["o/a"].Count != 9 || fd.asked.Load() != asked {
+		t.Fatalf("the count is kept for a while: %v", got)
+	}
+	st.err = errors.New("no")
+	if got := e.s.Stars(context.Background(), []string{"o/new"}); got["o/new"].Starred {
+		t.Fatal("when the stars cannot be read, nothing is marked")
+	}
 }
