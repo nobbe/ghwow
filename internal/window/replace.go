@@ -62,7 +62,7 @@ func (w *window) replaceDialog() ui.View {
 // any other add (if the folders are there already, the replace dialog asks).
 func (w *window) guessButton(r app.Row) ui.View {
 	if r.Guess == "" {
-		return nil
+		return w.matchButton(r)
 	}
 	return ui.VBox(
 		ui.Label("Its .toc points to github.com/"+r.Guess).Style(modern.MutedText),

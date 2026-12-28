@@ -1,0 +1,76 @@
+//go:build gui
+
+package window
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/golang-gui/goui/gui"
+	"github.com/golang-gui/goui/layout"
+	"github.com/golang-gui/goui/theme/modern"
+	"github.com/golang-gui/goui/ui"
+	wui "github.com/golang-gui/goui/widgets/ui"
+
+	"ghwow/internal/app"
+)
+
+// matching is the answer to "where does this addon come from?": the repositories that bring the
+// folder. Nothing is installed by looking.
+type matching struct {
+	row   app.Row
+	found []app.Found
+}
+
+// matchButton is the button in the open line of an addon that is not from GitHub and whose .toc
+// does not say where it is from: it looks on GitHub for a repository that brings the same folder.
+func (w *window) matchButton(r app.Row) ui.View {
+	return ui.VBox(
+		ui.Label("Its .toc does not say where it comes from.").Style(modern.MutedText),
+		ui.HBox(ui.Button("Find it on GitHub ...").Enabled(!w.busy).OnClick(func() { w.findMatch(r) })),
+	).Spacing(4).CrossAlign(layout.CrossStart)
+}
+
+func (w *window) findMatch(r app.Row) {
+	w.task("Looking for "+r.Name()+" on GitHub", func(ctx context.Context, key string) (func(), string, bool, error) {
+		found, err := w.svc.Match(ctx, key, r)
+		if err != nil {
+			return nil, "", false, err
+		}
+		return func() { w.matching = &matching{row: r, found: found}; w.app.RequestUpdate() }, "", false, nil
+	})
+}
+
+func (w *window) closeMatch() {
+	w.matching = nil
+	w.app.RequestUpdate()
+}
+
+// matchDialog lists what was found (closed, it shows nothing). Add goes the way of any add: if the
+// folders are there already, the next dialog asks before they are replaced.
+func (w *window) matchDialog() ui.View {
+	m := w.matching
+	if m == nil {
+		return wui.Dialog(ui.Label("")).Opened(false)
+	}
+	body := []ui.View{ui.Label("On GitHub: " + m.row.Name())}
+	if len(m.found) == 0 {
+		body = append(body, ui.Label("No repository there brings a folder called "+m.row.Repo+
+			". It may not be on GitHub, or the search did not reach it.").WrapMode(gui.WrapWordChar))
+	} else {
+		body = append(body, hint("Repositories that bring a folder called "+m.row.Repo+", the best fit first. Adding one replaces your folder with its version (you are asked first); the saved settings are kept."))
+		for _, f := range m.found {
+			f := f
+			body = append(body, ui.HBox(
+				ui.VBox(
+					ui.Label(fmt.Sprintf("%s  (%d stars)", f.Repo, f.Stars)),
+					ui.Label(f.Desc).Style(modern.MutedText).WrapMode(gui.WrapWordChar),
+				).Spacing(2).MainWeight(1),
+				ui.Button("Add").Enabled(!w.busy).OnClick(func() { w.matching = nil; w.addFound(f) }),
+			).Spacing(8).CrossAlign(layout.CrossCenter))
+		}
+	}
+	body = append(body, ui.HBox(ui.Button("Close").OnClick(w.closeMatch)).MainAlign(layout.MainEnd))
+	return wui.Dialog(ui.VBox(body...).Spacing(12).CrossAlign(layout.CrossStretch).MinWidth(420).MaxWidth(520)).Padding(24).
+		CloseOnOutside(true).OnCloseRequest(w.closeMatch).Opened(true)
+}
