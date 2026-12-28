@@ -43,6 +43,9 @@ func (c *Client) SearchRepos(ctx context.Context, q string, perPage int, byStars
 	return r.Items, nil
 }
 
+// CodePageSize is how many results one code search asks for: a page this full may have more behind it.
+const CodePageSize = 100
+
 // CodeHit is a file that a code search found.
 type CodeHit struct{ Repo, Path string }
 
@@ -56,7 +59,7 @@ func (c *Client) SearchCode(ctx context.Context, q string) ([]CodeHit, error) {
 			} `json:"repository"`
 		} `json:"items"`
 	}
-	if err := c.GetJSON(ctx, "search/code?"+url.Values{"q": {q}, "per_page": {"100"}}.Encode(), &r); err != nil {
+	if err := c.GetJSON(ctx, "search/code?"+url.Values{"q": {q}, "per_page": {strconv.Itoa(CodePageSize)}}.Encode(), &r); err != nil {
 		return nil, err
 	}
 	hits := make([]CodeHit, 0, len(r.Items))

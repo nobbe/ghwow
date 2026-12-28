@@ -266,15 +266,16 @@ func (s *Searcher) codeSearch(ctx context.Context, terms string, q Query, seen m
 	}
 	s.say(fmt.Sprintf("looking up %d repositories ...", len(names)))
 	var found []Hit
-	for _, r := range s.lookupRepos(ctx, names) {
+	repos, _ := s.lookupRepos(ctx, names)
+	for _, r := range repos {
 		found = append(found, Hit{Repo: r, KnownTocs: known[strings.ToLower(r.FullName)]})
 	}
 	return found
 }
 
 // lookupRepos reads the repositories (owner/name), a few at a time; the ones that cannot be read
-// are left out.
-func (s *Searcher) lookupRepos(ctx context.Context, names []string) []github.Repo {
+// are left out, and counted.
+func (s *Searcher) lookupRepos(ctx context.Context, names []string) ([]github.Repo, int) {
 	repos := make([]*github.Repo, len(names))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, lookups)
@@ -296,7 +297,7 @@ func (s *Searcher) lookupRepos(ctx context.Context, names []string) []github.Rep
 			out = append(out, *r)
 		}
 	}
-	return out
+	return out, len(names) - len(out)
 }
 
 // folderName is what a folder of an addon may be called for FindByFolder to search for it.
@@ -306,14 +307,14 @@ var folderName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,100}$`)
 // called <folder>.toc inside a folder called <folder>, wherever in the repository. That is what an
 // addon is, so it finds a suite whose repository is named after something else (DBM-Core is in
 // DeadlyBossMods/DeadlyBossMods). GitHub does the code search only for a logged in user: the error
-// says so. Of the repositories it found, the most starred few are handed back.
-func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, error) {
+// says so. The bool says that nothing was left out: not by GitHub, nor by the limits here. Of the repositories it found, the most starred few are handed back.
+func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, bool, error) {
 	if !folderName.MatchString(folder) {
-		return nil, nil
+		return nil, false, nil
 	}
 	code, err := s.Src.SearchCode(ctx, "filename:"+folder+".toc")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	seen := map[string]bool{}
 	var names []string
@@ -325,19 +326,23 @@ func (s *Searcher) FindByFolder(ctx context.Context, folder string) ([]Hit, erro
 		seen[k] = true
 		names = append(names, h.Repo)
 	}
+	// the answer is whole only if GitHub gave all of it (a full page may have more behind it), and
+	// nothing below left a repository out
+	complete := len(code) < github.CodePageSize && len(names) <= maxFolderRepos
 	if len(names) > maxFolderRepos {
 		names = names[:maxFolderRepos]
 	}
 	// a popular addon has many copies, most of them with no stars: the best known are looked into
 	var hits []Hit
-	for _, r := range s.lookupRepos(ctx, names) {
+	repos, dropped := s.lookupRepos(ctx, names)
+	for _, r := range repos {
 		hits = append(hits, Hit{Repo: r})
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Repo.Stars > hits[j].Repo.Stars })
 	if len(hits) > maxFolderHits {
-		hits = hits[:maxFolderHits]
+		hits, complete = hits[:maxFolderHits], false
 	}
-	return hits, nil
+	return hits, complete && dropped == 0, nil
 }
 
 const (

@@ -87,10 +87,10 @@ func (s *Service) worthMatching(r Row, k string) bool {
 
 // settle adds the repository ghwow is sure of, or counts the addon as one that may be on GitHub.
 func (s *Service) settle(ctx context.Context, key string, r Row, res MatchResult, out *AutoMatched) {
-	// a search that failed, or lookups that did not work, may have hidden a second candidate: then
-	// nothing is certain
+	// a search that failed or was cut short, or a repository that could not be read, may have hidden
+	// a second candidate: then nothing is certain
 	f, ok := Sure(res.All, r)
-	if res.Note != "" {
+	if !res.Complete {
 		ok = false
 	}
 	if !ok {

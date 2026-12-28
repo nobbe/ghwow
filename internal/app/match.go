@@ -29,6 +29,10 @@ type MatchResult struct {
 	Found []Found // the best few
 	All   []Found // every fit that was found, best first: ghwow is sure of one only if it is alone there
 	Note  string
+	// Complete says that nothing was left out: every search worked, GitHub gave all of every
+	// answer, no limit cut the candidates and every repository could be read. Only then can the one
+	// that fits be the only one.
+	Complete bool
 }
 
 // Match looks on GitHub for the repository an addon that is not from GitHub comes from. It asks two
@@ -61,7 +65,7 @@ func (s *Service) Match(ctx context.Context, key string, r Row) (MatchResult, er
 		sr.Cache = &cache.Store{Dir: s.Paths.Cache}
 	}
 	q := search.Query{Flavor: v.Flavor, Interface: v.Interface}
-	hits, note, err := candidates(ctx, sr, r, q)
+	hits, note, whole, err := candidates(ctx, sr, r, q)
 	if err != nil {
 		return MatchResult{}, err
 	}
@@ -70,7 +74,7 @@ func (s *Service) Match(ctx context.Context, key string, r Row) (MatchResult, er
 		note = strings.TrimSpace(note + fmt.Sprintf(" %d repositories could not be read (GitHub's limit, maybe).", unread))
 	}
 	all := top(best, len(best))
-	return MatchResult{Found: all[:min(len(all), matchShown)], All: all, Note: note}, nil
+	return MatchResult{Found: all[:min(len(all), matchShown)], All: all, Note: note, Complete: whole && unread == 0}, nil
 }
 
 // judge keeps what fits the addon of what was looked into, and counts the repositories that could
@@ -97,7 +101,7 @@ func (s *Service) judge(infos []search.Info, r Row, listed []config.Addon, starr
 
 // candidates are the repositories worth looking into: by name, and by file name. A search that
 // could not be done is told in the note; it is an error only when nothing could be searched at all.
-func candidates(ctx context.Context, sr *search.Searcher, r Row, q search.Query) ([]search.Hit, string, error) {
+func candidates(ctx context.Context, sr *search.Searcher, r Row, q search.Query) ([]search.Hit, string, bool, error) {
 	words := []string{r.Repo}
 	if t := strings.TrimSpace(r.Title); t != "" && !strings.EqualFold(t, r.Repo) {
 		words = append(words, t)
@@ -109,15 +113,16 @@ func candidates(ctx context.Context, sr *search.Searcher, r Row, q search.Query)
 		page, err := sr.FindPage(ctx, q)
 		hits, nameErr = append(hits, page.Hits...), cmpErr(nameErr, err)
 	}
-	byFile, fileErr := sr.FindByFolder(ctx, r.Repo)
-	hits = append(byFile, hits...) // the ones that have the folder come first
+	byFile, fileWhole, fileErr := sr.FindByFolder(ctx, r.Repo)
+	hits = dedupe(append(byFile, hits...)) // the ones that have the folder come first
+	whole := fileWhole && nameErr == nil && len(hits) <= matchCap
 	if len(hits) > matchCap {
 		hits = hits[:matchCap]
 	}
 	if len(hits) == 0 && nameErr != nil && fileErr != nil {
-		return nil, "", nameErr
+		return nil, "", false, nameErr
 	}
-	return dedupe(hits), searchNote(fileErr, nameErr), nil
+	return hits, searchNote(fileErr, nameErr), whole, nil
 }
 
 // cmpErr keeps the first error.

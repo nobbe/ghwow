@@ -54,6 +54,7 @@ func (e *env) localAddon(name, toc string) {
 }
 
 // searchable is GitHub for a logged in user: the search for file names works, and finds nothing.
+// The fake search by name hands over three repositories, so the answer is whole.
 type searchable struct{ *finder }
 
 func (searchable) SearchCode(context.Context, string) ([]github.CodeHit, error) { return nil, nil }
@@ -162,5 +163,19 @@ func TestJudgeCountsWhatCouldNotBeRead(t *testing.T) {
 	best, unread := (&Service{}).judge([]search.Info{good, broken, notForClient}, Row{Repo: "New", Local: true}, nil, map[string]bool{"pat/x": true})
 	if unread != 1 || len(best) != 1 || best[0].f.Repo != "pat/x" || !best[0].f.Starred {
 		t.Fatalf("%d %+v", unread, best)
+	}
+}
+
+func TestMatchIsCompleteOnlyWhenNothingWasLeftOut(t *testing.T) {
+	e := newEnv(t)
+	e.finding()
+	e.s.Finder = searchable{&finder{}}
+	res, err := e.s.Match(context.Background(), "p/forever", Row{Repo: "New", Local: true})
+	if err != nil || !res.Complete || res.Note != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	e.s.Finder = &finder{} // the search for file names fails
+	if res, _ := e.s.Match(context.Background(), "p/forever", Row{Repo: "New", Local: true}); res.Complete {
+		t.Error("a search that failed leaves it incomplete")
 	}
 }

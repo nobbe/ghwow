@@ -424,9 +424,30 @@ func TestFindByFolderFindsASuiteInARepositoryOfAnotherName(t *testing.T) {
 		},
 		details: map[string]github.Repo{"d/Suite": {FullName: "d/Suite"}, "e/Backup": {FullName: "e/Backup"}},
 	}
-	hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
+	hits, whole, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
 	if err != nil || len(hits) != 2 || hits[0].Repo.FullName != "d/Suite" || hits[1].Repo.FullName != "e/Backup" {
 		t.Fatalf("%+v %v", hits, err)
+	}
+	if whole {
+		t.Error("z/Gone could not be read: the answer is not whole")
+	}
+}
+
+func TestFindByFolderSaysWhenTheAnswerIsWhole(t *testing.T) {
+	f := &fake{
+		code:    []github.CodeHit{{Repo: "d/Suite", Path: "DBM-Core/DBM-Core.toc"}},
+		details: map[string]github.Repo{"d/Suite": {FullName: "d/Suite"}},
+	}
+	if hits, whole, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core"); err != nil || !whole || len(hits) != 1 {
+		t.Fatalf("%+v %v %v", hits, whole, err)
+	}
+	// a full page of results may have more behind it
+	f.code = nil
+	for i := 0; i < github.CodePageSize; i++ {
+		f.code = append(f.code, github.CodeHit{Repo: "d/Suite", Path: "DBM-Core/DBM-Core.toc"})
+	}
+	if _, whole, _ := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core"); whole {
+		t.Error("GitHub may have had more")
 	}
 }
 
@@ -437,9 +458,9 @@ func TestFindByFolderHandsOnTheMostStarredOfManyCopies(t *testing.T) {
 		f.code = append(f.code, github.CodeHit{Repo: name, Path: "DBM-Core/DBM-Core.toc"})
 		f.details[name] = github.Repo{FullName: name, Stars: i}
 	}
-	hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
-	if err != nil || len(hits) != maxFolderHits {
-		t.Fatalf("%d %v", len(hits), err)
+	hits, whole, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "DBM-Core")
+	if err != nil || len(hits) != maxFolderHits || whole {
+		t.Fatalf("%d %v %v: cut short, so not whole", len(hits), whole, err)
 	}
 	// only the first maxFolderRepos were read, and of those the most starred come first
 	if hits[0].Repo.Stars != maxFolderRepos-1 || hits[0].Repo.Stars < hits[1].Repo.Stars {
@@ -449,13 +470,13 @@ func TestFindByFolderHandsOnTheMostStarredOfManyCopies(t *testing.T) {
 
 func TestFindByFolderSaysWhyItCouldNotSearch(t *testing.T) {
 	f := &fake{codeErr: errBoom}
-	if _, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "Gargul"); !errors.Is(err, errBoom) {
+	if _, _, err := (&Searcher{Src: f}).FindByFolder(context.Background(), "Gargul"); !errors.Is(err, errBoom) {
 		t.Errorf("%v", err)
 	}
 	// a name that could not be a folder is not sent to GitHub at all
 	f.codeErr = errors.New("must not be asked")
 	for _, name := range []string{"", "a b", "x y:z", "../x", "-x", "a\nb"} {
-		if hits, err := (&Searcher{Src: f}).FindByFolder(context.Background(), name); hits != nil || err != nil {
+		if hits, whole, err := (&Searcher{Src: f}).FindByFolder(context.Background(), name); hits != nil || whole || err != nil {
 			t.Errorf("%q: %v %v", name, hits, err)
 		}
 	}
