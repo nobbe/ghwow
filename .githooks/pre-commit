@@ -4,6 +4,15 @@ set -euo pipefail
 # Secrets first: cheap, and nothing else matters if this fails.
 "$(git rev-parse --show-toplevel)/scripts/secret-gate.sh" --staged
 
+# Commits are made as "nobbe", with GitHub's no-reply address: no real name or private e-mail in the
+# history. (GIT_AUTHOR_* in the environment count too.)
+ident=$(git var GIT_AUTHOR_IDENT)
+if [[ "$ident" != "nobbe <"*"@users.noreply.github.com> "* ]]; then
+  echo "commit refused: the author must be nobbe <ID+nobbe@users.noreply.github.com>, not: ${ident% *}" >&2
+  echo "  fix with: git config user.name nobbe && git config user.email 575762+nobbe@users.noreply.github.com" >&2
+  exit 1
+fi
+
 # Em-dash as a hex escape so this script is immune to its own replacement.
 EM=$'\xe2\x80\x94'
 
