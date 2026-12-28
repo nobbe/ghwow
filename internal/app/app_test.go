@@ -548,3 +548,42 @@ func TestStarsOfWhatIsInstalled(t *testing.T) {
 		t.Fatal("when the stars cannot be read, nothing is marked")
 	}
 }
+
+func TestSubAddonsKnowWhatTheyNeed(t *testing.T) {
+	dir := t.TempDir()
+	put := func(folder, toc string) {
+		os.MkdirAll(filepath.Join(dir, folder), 0o755)
+		os.WriteFile(filepath.Join(dir, folder, folder+".toc"), []byte(toc), 0o644)
+	}
+	put("Core", "## Title: Core\n")
+	put("Core-GUI", "## Dependencies: Core\n") // its own addon's folder: not a need
+	put("Sub", "## RequiredDeps: core, Missing\n## OptionalDeps: Lone\n")
+	put("Lone", "## Title: Lone\n")
+	rows := []Row{{Repo: "o/core", Folders: []string{"Core", "Core-GUI"}}, {Repo: "o/sub", Folders: []string{"Sub", "../Sub", ""}}, {Repo: "o/lone", Folders: []string{"Lone"}}}
+	fillNeeds(rows, dir)
+	if len(rows[0].Needs) != 0 || len(rows[2].Needs) != 0 || strings.Join(rows[1].Needs, ",") != "o/core" {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+func TestGroupPutsSubAddonsUnderTheirParent(t *testing.T) {
+	names := func(rows []Row) string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Repo)
+		}
+		return strings.Join(out, " ")
+	}
+	rows := []Row{{Repo: "sub1", Needs: []string{"core"}}, {Repo: "x"}, {Repo: "core"}, {Repo: "sub2", Needs: []string{"core"}},
+		{Repo: "deep", Needs: []string{"sub2"}}, {Repo: "away", Needs: []string{"not-in-the-list"}}}
+	if got := names(Group(rows)); got != "x core sub1 sub2 deep away" {
+		t.Fatal(got)
+	}
+	if (Row{Repo: "o/r"}).Name() != "o/r" || (Row{Repo: "o/r", Title: "T"}).Name() != "T" {
+		t.Fatal("a row is called by its title, else its repository")
+	}
+	cycle := []Row{{Repo: "a", Needs: []string{"b"}}, {Repo: "b", Needs: []string{"a"}}}
+	if got := names(Group(cycle)); got != "a b" {
+		t.Fatalf("a cycle still shows everything once: %s", got)
+	}
+}

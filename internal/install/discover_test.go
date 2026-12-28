@@ -205,3 +205,14 @@ func TestTocFields(t *testing.T) {
 		t.Error("empty")
 	}
 }
+
+func TestTocRequiresLeavesOutWhatIsOptional(t *testing.T) {
+	f := TocFields("## Dependencies: DBM-Core, Other \n## RequiredDeps: dbm-core\n## Dep1: Third\n## Dep2: \n## OptionalDeps: Nice\n## Title: x\n")
+	got := strings.Join(TocRequires(f), ",")
+	if got != "dbm-core,other,third" {
+		t.Fatal(got)
+	}
+	if len(TocRequires(TocFields(""))) != 0 {
+		t.Fatal("nothing needed")
+	}
+}

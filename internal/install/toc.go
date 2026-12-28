@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -70,6 +71,28 @@ func cleanTocText(s string) string {
 		s = string(r[:maxTocText]) + "..."
 	}
 	return strings.Join(strings.Fields(s), " ")
+}
+
+var depKey = regexp.MustCompile(`^dep\d+$`)
+
+// TocRequires returns, in lower case, the addons a .toc (as TocFields read it) cannot work without:
+// the Dependencies, RequiredDeps and Dep1, Dep2... lines. OptionalDeps are not included.
+func TocRequires(fields map[string]string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for k, v := range fields {
+		if k != "dependencies" && k != "requireddeps" && !depKey.MatchString(k) {
+			continue
+		}
+		for _, name := range strings.Split(v, ",") {
+			if name = strings.ToLower(strings.TrimSpace(name)); name != "" && !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // tocMeta reads all .toc files of an addon folder: the Interface numbers they list and the names

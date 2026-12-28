@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/golang-gui/goui/core/geometry"
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/icon/svg"
 	"github.com/golang-gui/goui/layout"
@@ -21,13 +22,15 @@ import (
 // textWidth keeps the text of every line as wide as the column, so that the button around a line
 // (which centres what is in it) fills it.
 const (
-	textWidth = 250 // the text of a line is at least this wide
-	nameWidth = 380 // the width of the column of names
+	textWidth = 210 // the text of a line is at least this wide
+	nameWidth = 340 // the width of the column of names
+
+	childIndent = 28 // how far a sub-addon is moved in
 )
 
 const picSide = 32 // the size of an addon's icon in the lists
 
-// The star, the arrows and the empty icon are drawn, so they do not depend on the font.
+// The stars are drawn, so they do not depend on the font.
 const starPath = "M12 2.5 L14.7 8.8 L21.5 9.4 L16.4 13.9 L17.9 20.6 L12 17.1 L6.1 20.6 L7.6 13.9 L2.5 9.4 L9.3 8.8 Z"
 
 func drawn(body string) *svg.Source {
@@ -41,8 +44,6 @@ func drawn(body string) *svg.Source {
 var (
 	starFilled = drawn(`<path d="` + starPath + `" fill="#F2B632" stroke="#F2B632" stroke-width="1.2" stroke-linejoin="round"/>`)
 	starEmpty  = drawn(`<path d="` + starPath + `" fill="none" stroke="#9AA0AC" stroke-width="1.6" stroke-linejoin="round"/>`)
-	arrowShut  = drawn(`<path d="M9 5 L16 12 L9 19" fill="none" stroke="#9AA0AC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`)
-	arrowOpen  = drawn(`<path d="M5 9 L12 16 L19 9" fill="none" stroke="#9AA0AC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`)
 	noPicture  = blank()
 )
 
@@ -85,6 +86,8 @@ type entry struct {
 	brief                   string   // one line, when the line is shut
 	full                    string   // the whole text, when it is open
 	extra                   []string // facts, shown when open
+	child                   bool     // a sub-addon: it is moved in, under what it needs
+	needs                   string   // what it needs, said on the line
 }
 
 // nameCell is the first cell of a line: the icon, the name and the author. Pressing it opens the
@@ -98,6 +101,9 @@ func (w *window) nameCell(e entry, refresh func()) ui.View {
 	lines := []ui.View{ui.Label(name)}
 	if sub != "" {
 		lines = append(lines, ui.Label(sub).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
+	}
+	if e.needs != "" {
+		lines = append(lines, ui.Label("Requires "+e.needs).Style(modern.Warning).WrapMode(gui.WrapWordChar))
 	}
 	if e.author != "" {
 		lines = append(lines, ui.Label("by "+e.author).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
@@ -114,12 +120,15 @@ func (w *window) nameCell(e entry, refresh func()) ui.View {
 		lines = append(lines, ui.Label(truncate(e.brief, 70)).Style(modern.MutedText).WrapMode(gui.WrapWordChar))
 	}
 	text := ui.VBox(lines...).Spacing(3).CrossAlign(layout.CrossStart).MinWidth(textWidth)
-	arrow := arrowShut
-	if open {
-		arrow = arrowOpen
+	indent := float32(0)
+	if e.child {
+		indent = childIndent
 	}
-	body := ui.HBox(ui.Icon(arrow).Size(14), ui.Image(w.pic(e.repo, e.icon)).ContentSize(picSide, picSide), text.MainWeight(1)).
-		Spacing(10).CrossAlign(layout.CrossStart).MinWidth(nameWidth - 12)
+	body := ui.HBox(ui.Image(w.pic(e.repo, e.icon)).ContentSize(picSide, picSide), text.MainWeight(1)).
+		Spacing(10).CrossAlign(layout.CrossStart).MinWidth(nameWidth - 12 - indent)
+	if e.child {
+		body = ui.HBox(body).Paddings(geometry.Insets{Left: indent})
+	}
 	return ui.Button().Style(modern.Flat).Content(body).OnClick(func() {
 		w.opened[e.id] = !open
 		refresh()

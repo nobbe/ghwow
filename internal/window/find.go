@@ -123,7 +123,7 @@ func (w *window) foundTable() ui.View {
 		}).Width(nameWidth),
 		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, f app.Found) ui.View {
 			return w.starButton(f.Stars, f.Starred, func() { w.toggleStar(f) })
-		}).Width(110),
+		}).Width(90),
 		wui.TableColumn("mode", "Install", func(_ widgets.TableRow, f app.Found) ui.View {
 			return cell(f.Mode, modern.MutedText)
 		}).Width(80),

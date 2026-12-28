@@ -133,3 +133,94 @@ func (s *Service) Stars(ctx context.Context, repos []string) map[string]RepoStar
 	wg.Wait()
 	return out
 }
+
+// fillNeeds finds, for every addon, which other addons of the list it cannot work without: the
+// ones that have installed a folder its .toc files require. A sub-addon such as DBM-Vanilla, which
+// is useless without DBM-Core, is then known as one. What an addon's own folders need from each
+// other does not count.
+func fillNeeds(rows []Row, addonsDir string) {
+	owner := map[string]string{} // lower case folder name -> repo
+	for _, r := range rows {
+		for _, f := range r.Folders {
+			owner[strings.ToLower(f)] = r.Repo
+		}
+	}
+	for i, r := range rows {
+		seen := map[string]bool{}
+		for _, name := range requiredNames(addonsDir, r.Folders) {
+			if repo, ok := owner[name]; ok && repo != r.Repo && !seen[repo] {
+				seen[repo] = true
+				rows[i].Needs = append(rows[i].Needs, repo)
+			}
+		}
+		sort.Strings(rows[i].Needs)
+	}
+}
+
+// requiredNames are the addons the .toc files of some installed folders require.
+func requiredNames(addonsDir string, folders []string) []string {
+	var out []string
+	for _, f := range folders {
+		if f == "" || f != filepath.Base(f) || f == ".." || f == "." {
+			continue
+		}
+		toc := tocOf(filepath.Join(addonsDir, f), f)
+		if toc == "" {
+			continue
+		}
+		if data, err := icon.ReadLocal(toc); err == nil {
+			out = append(out, install.TocRequires(install.TocFields(string(data)))...)
+		}
+	}
+	return out
+}
+
+// Group puts every addon that needs another of the list straight after the one it needs, so that
+// a sub-addon stands under its parent. The others keep their order. Every row comes out once, also
+// when addons need each other.
+func Group(rows []Row) []Row {
+	here := map[string]bool{}
+	for _, r := range rows {
+		here[r.Repo] = true
+	}
+	var top []Row
+	kids := map[string][]Row{}
+	for _, r := range rows {
+		parent := parentOf(r, here)
+		if parent == "" {
+			top = append(top, r)
+		} else {
+			kids[parent] = append(kids[parent], r)
+		}
+	}
+	out := make([]Row, 0, len(rows))
+	done := map[string]bool{}
+	var emit func(Row)
+	emit = func(r Row) {
+		if done[r.Repo] {
+			return
+		}
+		done[r.Repo] = true
+		out = append(out, r)
+		for _, k := range kids[r.Repo] {
+			emit(k)
+		}
+	}
+	for _, r := range top {
+		emit(r)
+	}
+	for _, r := range rows { // what is left needs each other round and round
+		emit(r)
+	}
+	return out
+}
+
+// parentOf is the first addon of the list that r needs, "" if there is none.
+func parentOf(r Row, here map[string]bool) string {
+	for _, n := range r.Needs {
+		if here[n] {
+			return n
+		}
+	}
+	return ""
+}

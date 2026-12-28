@@ -83,7 +83,16 @@ type Row struct {
 	Kind              Kind
 	Folders           []string
 	Err               string
-	Details           // what the installed addon's own .toc says
+	Details                    // what the installed addon's own .toc says
+	Needs             []string // repos of the list that this addon cannot work without (see fillNeeds)
+}
+
+// Name is what to call the addon: its title, else its repository.
+func (r Row) Name() string {
+	if r.Title != "" {
+		return r.Title
+	}
+	return r.Repo
 }
 
 // Text is the status as words.
@@ -154,6 +163,7 @@ func (s *Service) Rows(key string) ([]Row, error) {
 	for i, a := range addons {
 		rows[i] = rowFromState(a, t.sess, t.view.AddonsDir)
 	}
+	fillNeeds(rows, t.view.AddonsDir)
 	return rows, nil
 }
 
@@ -182,6 +192,7 @@ func (s *Service) Check(ctx context.Context, key string) ([]Row, error) {
 		}()
 	}
 	wg.Wait()
+	fillNeeds(rows, t.view.AddonsDir)
 	return rows, ctx.Err()
 }
 

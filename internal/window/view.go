@@ -146,7 +146,7 @@ func (w *window) shown() []app.Row {
 			out = append(out, r)
 		}
 	}
-	return out
+	return app.Group(out)
 }
 
 func (w *window) updates() (n int) {
@@ -252,9 +252,10 @@ func statusStyle(r app.Row) string {
 func (w *window) table() ui.View {
 	return wui.TableView[app.Row](w.rowsM,
 		wui.TableColumn("name", "Addon", func(_ widgets.TableRow, r app.Row) ui.View { return w.nameCell(w.rowEntry(r), w.refreshRows) }).Width(nameWidth),
-		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, r app.Row) ui.View { return w.rowStars(r) }).Width(110),
-		wui.TableColumn("mode", "Mode", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Mode, modern.MutedText) }).Width(90),
-		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Installed, modern.MutedText) }).Width(110),
+		wui.TableColumn("stars", "Stars", func(_ widgets.TableRow, r app.Row) ui.View { return w.rowStars(r) }).Width(90),
+		wui.TableColumn("inst", "Installed", func(_ widgets.TableRow, r app.Row) ui.View {
+			return ui.HBox(ui.VBox(ui.Label(r.Installed), ui.Label(r.Mode).Style(modern.MutedText)).Spacing(2)).Padding(8)
+		}).Width(110),
 		wui.TableColumn("status", "Status", func(_ widgets.TableRow, r app.Row) ui.View { return cell(r.Text(), statusStyle(r)) }).Width(170).Expand(true),
 	).ID("addons")
 }
@@ -343,7 +344,7 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 			a.Post(a.Quit)
 		}()
 		w.start()
-		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(640, 400).Center(true).
+		win := ui.Window("main").Title("ghwow").Size(900, 600).MinSize(760, 420).Center(true).
 			OnDestroy(func() { a.Quit() }).Content(w.content())
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
@@ -379,6 +380,14 @@ func (w *window) refreshRows() { w.rowsM.SetItems(w.shown()) }
 // rowEntry is what an installed addon's line says.
 func (w *window) rowEntry(r app.Row) entry {
 	e := entry{id: r.Repo, repo: r.Repo, title: r.Title, author: r.Author, icon: r.Icon, brief: r.Notes, full: r.Notes}
+	var needs []string
+	for _, n := range r.Needs {
+		if p, ok := w.row(n); ok {
+			e.child = true
+			needs = append(needs, p.Name())
+		}
+	}
+	e.needs = strings.Join(needs, ", ")
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {
 		e.extra = append(e.extra, "Installed as "+f)
@@ -413,4 +422,14 @@ func (w *window) starRow(repo string, was app.RepoStars) {
 			w.refreshRows()
 		}, map[bool]string{true: "Starred ", false: "Removed the star from "}[on] + repo, true, nil
 	})
+}
+
+// row finds an addon of the list by its repository.
+func (w *window) row(repo string) (app.Row, bool) {
+	for _, r := range w.rows {
+		if r.Repo == repo {
+			return r, true
+		}
+	}
+	return app.Row{}, false
 }
