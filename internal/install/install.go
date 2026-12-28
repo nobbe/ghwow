@@ -182,12 +182,6 @@ func (e *ConflictError) Error() string {
 func (s *Session) conflicts(addonsDir, repo string, found []Folder) ([]string, error) {
 	cur, _ := s.Get(repo)
 	others := s.othersFolders(repo)
-	own := map[string]bool{}
-	for _, f := range cur.Folders {
-		if !others[strings.ToLower(f)] {
-			own[strings.ToLower(f)] = true
-		}
-	}
 	there := map[string]bool{}
 	entries, err := os.ReadDir(addonsDir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -198,12 +192,36 @@ func (s *Session) conflicts(addonsDir, repo string, found []Folder) ([]string, e
 	}
 	var out []string
 	for _, f := range found {
-		if l := strings.ToLower(f.Name); !own[l] && there[l] {
+		if there[strings.ToLower(f.Name)] && (others[strings.ToLower(f.Name)] || !ownsFolder(addonsDir, cur.Folders, f.Name)) {
 			out = append(out, f.Name)
 		}
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// ownsFolder says whether name is one of the recorded folders: the same name, or one that differs
+// only in case and is the very same folder on this disk (a disk that does not care about case).
+// On a disk that does, lib and Lib are two folders, and a recorded lib does not make a Lib its own.
+func ownsFolder(addonsDir string, recorded []string, name string) bool {
+	for _, r := range recorded {
+		if r == name {
+			return true
+		}
+		if strings.EqualFold(r, name) && sameFolder(filepath.Join(addonsDir, r), filepath.Join(addonsDir, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameFolder(a, b string) bool {
+	sa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	sb, err := os.Stat(b)
+	return err == nil && os.SameFile(sa, sb)
 }
 
 // allowed says whether every one of the clashing folders may be replaced: all of them if Overwrite,
@@ -308,14 +326,12 @@ func (s *Session) removeLeftovers(addonsDir, repo string, keep []string) error {
 	if !ok {
 		return nil
 	}
-	kept := map[string]bool{}
-	for _, k := range keep {
-		kept[k] = true
-	}
 	others := s.othersFolders(repo)
 	for _, old := range cur.Folders {
 		p := filepath.Join(addonsDir, old)
-		if kept[old] || others[strings.ToLower(old)] || !safeFolder.MatchString(old) {
+		// kept: the same name, or the same folder under another case (it must not be deleted
+		// right after it was installed)
+		if ownsFolder(addonsDir, keep, old) || others[strings.ToLower(old)] || !safeFolder.MatchString(old) {
 			continue
 		}
 		if st, err := os.Lstat(p); err == nil && st.IsDir() {

@@ -372,3 +372,35 @@ func TestAnAddonsFolderThatCannotBeReadStopsTheInstall(t *testing.T) {
 		t.Fatal("what is there is not known, so nothing may be replaced")
 	}
 }
+
+func TestOwnershipIsByNameOrByTheSameFolderUnderAnotherCase(t *testing.T) {
+	f := mainFake()
+	f.tarballs["o/r"] = tarGz(t, entry{Name: "o-r-c51fa88/"}, entry{Name: "o-r-c51fa88/Lib/Lib.toc", Body: "## Interface: 16001\n"})
+	e := newEnv(t, f)
+	// recorded as lib (its own), and somebody put a Lib next to it by hand: a different folder here
+	os.MkdirAll(filepath.Join(e.target.AddonsDir, "lib"), 0o755)
+	os.MkdirAll(filepath.Join(e.target.AddonsDir, "Lib"), 0o755)
+	if err := e.sess.put("o/r", state.Entry{Version: "old", Folders: []string{"lib"}, Mode: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	var ce *ConflictError
+	if _, err := e.install(config.Addon{Repo: "o/r", Mode: "main"}, false); !errors.As(err, &ce) {
+		t.Fatalf("a recorded lib is not a hand-made Lib: %v", err)
+	}
+
+	// the same folder under two cases (a link stands in for a disk that ignores case)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "lib"), 0o755)
+	if err := os.Symlink(filepath.Join(dir, "lib"), filepath.Join(dir, "LIB")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if !ownsFolder(dir, []string{"lib"}, "LIB") || !ownsFolder(dir, []string{"lib"}, "lib") {
+		t.Error("the same folder is the same, whatever the case")
+	}
+	if ownsFolder(dir, []string{"lib"}, "Other") || ownsFolder(dir, []string{"lib"}, "Lib") || ownsFolder(dir, nil, "lib") {
+		t.Error("a name that is neither the recorded one nor the same folder is not its own")
+	}
+	if ownsFolder(dir, []string{"gone"}, "GONE") {
+		t.Error("nothing there is nothing owned")
+	}
+}
