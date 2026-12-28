@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ghwow/internal/lock"
 )
 
 func TestWatchUpdatesWhenBattleNetStartsAndSendsUpWhenTheGameCloses(t *testing.T) {
@@ -88,5 +90,61 @@ func TestWatchRunsBehindTheWindow(t *testing.T) {
 	w.app.Procs = func() ([]string, error) { cancel(); return nil, nil }
 	if err := w.app.Watch(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// holdLock takes the shared lock the way a running update would, until the returned func is called.
+func holdLock(t *testing.T, w *world) func() {
+	t.Helper()
+	unlock, err := lock.Take(context.Background(), w.dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return unlock
+}
+
+func TestOnlyOneRunChangesAddonsAtATime(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	old := lockWait
+	defer func() { lockWait = old }()
+	lockWait = 300 * time.Millisecond
+
+	release := holdLock(t, w)
+	if code := w.run("update"); code != 1 {
+		t.Fatalf("a command that cannot get the lock fails: %d", code)
+	}
+	contains(t, w.errW.String(), "waiting for it to finish", "already updating")
+	if w.exists(w.forever + "/Rel") {
+		t.Fatal("nothing was installed while the other run held the lock")
+	}
+	// read-only commands and help do not wait
+	for _, args := range [][]string{{"list"}, {"check"}, {"sync", "status"}, {"update", "--help"}, {"sync", "--dry-run"}} {
+		if code := w.run(args...); code == 1 && strings.Contains(w.errW.String(), "already updating") {
+			t.Errorf("%v waited for the lock", args)
+		}
+	}
+	// the hooks and the watcher skip instead of waiting, and a postexit is held back by a prelaunch
+	w.must("prelaunch")
+	w.must("postexit")
+	if w.exists(w.forever + "/Rel") {
+		t.Fatal("prelaunch did nothing while another run held the lock")
+	}
+
+	// a command that waits goes on when the other run is done
+	lockWait = 5 * time.Second
+	go func() { time.Sleep(400 * time.Millisecond); release() }()
+	w.must("update")
+	if !w.exists(w.forever + "/Rel") {
+		t.Fatal("update ran once the lock was free")
+	}
+}
+
+func TestAnUnusableStateFolderIsAnError(t *testing.T) {
+	w := newWorld(t, onePrefixOneClient)
+	blocker := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(blocker, nil, 0o644)
+	w.app.Paths.State = filepath.Join(blocker, "state.json")
+	if code := w.run("update"); code != 1 {
+		t.Fatalf("exit %d", code)
 	}
 }

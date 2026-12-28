@@ -99,7 +99,13 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	if keepsHook(cmd) {
 		a.keepHook()
 	}
-	var err error
+	unlock, err := a.lockFor(ctx, cmd, rest)
+	if err != nil {
+		return a.finish(err)
+	}
+	if unlock != nil {
+		defer unlock()
+	}
 	switch cmd {
 	case "list":
 		err = a.cmdList(ctx, rest)

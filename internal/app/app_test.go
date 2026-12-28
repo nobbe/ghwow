@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ghwow/internal/config"
 	"ghwow/internal/github"
+	"ghwow/internal/lock"
 )
 
 type fake struct {
@@ -250,5 +252,26 @@ func TestStateErrorsAreReported(t *testing.T) {
 	os.WriteFile(e.s.Paths.State, []byte("{"), 0o644)
 	if _, err := e.s.Rows("p/forever"); err == nil {
 		t.Fatal("a broken state file")
+	}
+}
+
+func TestUpdateWaitsForAnotherRunAndGivesUp(t *testing.T) {
+	e := newEnv(t)
+	old := updateWait
+	defer func() { updateWait = old }()
+	updateWait = 200 * time.Millisecond
+	hold, err := lock.Take(context.Background(), filepath.Dir(e.s.Paths.State), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Update(context.Background(), "p/forever", nil, false); !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, "f", "A")); err == nil {
+		t.Fatal("nothing is installed while another run holds the lock")
+	}
+	hold()
+	if rep, err := e.s.Update(context.Background(), "p/forever", []string{"O/A"}, false); err != nil || len(rep.Updated) != 1 {
+		t.Fatalf("%+v %v", rep, err)
 	}
 }

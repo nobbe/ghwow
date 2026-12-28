@@ -13,6 +13,7 @@ import (
 	"ghwow/internal/client"
 	"ghwow/internal/config"
 	"ghwow/internal/install"
+	"ghwow/internal/lock"
 	"ghwow/internal/lutris"
 	"ghwow/internal/syncer"
 )
@@ -265,8 +266,8 @@ func (a *App) cmdPrelaunch(ctx context.Context, args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	unlock, ok := a.lock("prelaunch.lock")
-	if !ok {
+	unlock, err := a.lock(ctx, 0)
+	if err != nil {
 		return nil // another run is already going
 	}
 	defer unlock()
@@ -290,21 +291,9 @@ func (a *App) logRun(name string, res outcome) {
 	a.appendLog(name, prelaunchLogLines, []string{line})
 }
 
-// lock takes the lock that keeps two runs of a hook from working at once.
-func (a *App) lock(name string) (unlock func(), ok bool) {
-	dir := filepath.Dir(a.Paths.State)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, false
-	}
-	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, false
-	}
-	if err := lockExclusive(f); err != nil {
-		f.Close()
-		return nil, false
-	}
-	return func() { f.Close() }, true
+// lock takes the lock that all of ghwow's work shares, waiting up to wait for another run to end.
+func (a *App) lock(ctx context.Context, wait time.Duration) (func(), error) {
+	return lock.Take(ctx, filepath.Dir(a.Paths.State), wait)
 }
 
 // prelaunchWork updates what it can until ctx ends. An addon that is in the middle of being put in

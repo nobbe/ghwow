@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"ghwow/internal/lock"
 	"ghwow/internal/lutris"
 )
 
@@ -125,7 +126,7 @@ func TestPostexitTimesOutAndRespectsTheLock(t *testing.T) {
 	w.must("postexit", "--timeout", "0.05")
 	contains(t, read(t, filepath.Join(w.dir, "postexit.log")), "updated=[] errors=[]") // a Dir transport does not wait for the network
 	os.MkdirAll(w.dir, 0o755)
-	f, _ := os.OpenFile(filepath.Join(w.dir, "postexit.lock"), os.O_CREATE|os.O_WRONLY, 0o600)
+	f, _ := os.OpenFile(filepath.Join(w.dir, lock.Name), os.O_CREATE|os.O_WRONLY, 0o600)
 	defer f.Close()
 	lockFile(t, f)
 	before := read(t, filepath.Join(w.dir, "postexit.log"))

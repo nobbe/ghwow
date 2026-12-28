@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"ghwow/internal/atomicfile"
 	"ghwow/internal/client"
 	"ghwow/internal/config"
 	"ghwow/internal/install"
+	"ghwow/internal/lock"
 	"ghwow/internal/state"
 )
 
@@ -214,14 +216,22 @@ func (r Report) Summary() string {
 	return strings.Join(parts, ", ")
 }
 
+// updateWait is how long an update waits for another run (the hook, the watcher, a command) to end.
+var updateWait = 30 * time.Second
+
 // Update installs what is new in a client: the addons named in repos, or all of them if repos is
-// empty. A failure of one addon does not stop the others.
+// empty. A failure of one addon does not stop the others. Only one run changes addons at a time.
 func (s *Service) Update(ctx context.Context, key string, repos []string, force bool) (Report, error) {
 	var rep Report
 	t, err := s.target(key)
 	if err != nil {
 		return rep, err
 	}
+	unlock, err := lock.Take(ctx, filepath.Dir(s.Paths.State), updateWait)
+	if err != nil {
+		return rep, err
+	}
+	defer unlock()
 	want := map[string]bool{}
 	for _, r := range repos {
 		want[strings.ToLower(r)] = true

@@ -127,9 +127,9 @@ func (a *App) cmdPostexit(ctx context.Context, args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	unlock, ok := a.lock("postexit.lock")
-	if !ok {
-		return nil
+	unlock, err := a.lock(ctx, 0)
+	if err != nil {
+		return nil // another run is already going
 	}
 	defer unlock()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))

@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"ghwow/internal/github"
+	"ghwow/internal/lock"
 	"ghwow/internal/lutris"
 )
 
@@ -296,7 +297,7 @@ func (s *slowSource) LatestRelease(ctx context.Context, repo string) (github.Rel
 
 func TestPrelaunchLockAndLogLimit(t *testing.T) {
 	w := newWorld(t, onePrefixOneClient)
-	lockPath := filepath.Join(w.dir, "prelaunch.lock")
+	lockPath := filepath.Join(w.dir, lock.Name)
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
