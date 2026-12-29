@@ -26,13 +26,15 @@ func (s Shared) UpdatesOnLaunch() bool { return !s.SkipLaunchUpdate }
 // Prefs is the whole file.
 type Prefs struct {
 	Client string `json:"client,omitempty"` // the client the window had open; each machine has its own
-	// NoVersionCheck turns off the daily look for a newer ghwow. It is per machine: it is the
+	// NoVersionCheck turns off the look for a newer ghwow. It is per machine: it is the
 	// version of this machine that is looked at.
 	NoVersionCheck bool `json:"no_version_check,omitempty"`
 	// LastCheck (unix seconds) and LatestSeen are the answer of the last look, so that the window
 	// does not ask GitHub every time it opens.
 	LastCheck  int64  `json:"last_check,omitempty"`
 	LatestSeen string `json:"latest_seen,omitempty"`
+	// Told is the newest version that a desktop message has been shown for: it says so once.
+	Told string `json:"told,omitempty"`
 	// Matched is when (unix seconds) ghwow last looked on GitHub for the source of an addon that is
 	// not from GitHub, by "client|folder": it does not ask again every time the window opens.
 	Matched map[string]int64 `json:"matched,omitempty"`

@@ -86,9 +86,11 @@ func newApp(out, errOut io.Writer) (*cli.App, error) {
 	lg := applog.Open(filepath.Join(filepath.Dir(paths.State), "ghwow.log")) // what was slow or went wrong
 	src.Log = lg.Printf
 	self, _ := selfupdate.Path()
+	versions := &app.Service{Paths: paths, Source: src, Log: lg, Version: releaseVersion(version)}
 	a := &cli.App{
-		SelfPath: self,
-		Out:      out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
+		SelfPath:   self,
+		NewVersion: func(ctx context.Context) string { return versions.NewVersionToTell(ctx).Version },
+		Out:        out, Err: errOut, Paths: paths, Sel: config.SelectorFromEnv(), Version: version,
 		Notify: notify, WoWRunning: wowRunning,
 		Hook: &lutris.Hook{Games: lutris.GamesDir(home), Home: home, Exe: hookExe(home), Running: lutris.Running,
 			Now: time.Now},

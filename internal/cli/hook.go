@@ -394,8 +394,28 @@ func (a *App) notifyHook(res outcome, withUpdates bool) {
 	if len(res.errors) > 0 {
 		parts = append(parts, "Problem: "+res.errors[0])
 	}
-	if a.Notify == nil || len(parts) == 0 {
+	if a.Notify == nil {
+		return
+	}
+	if v := a.newVersionNote(); v != "" {
+		parts = append(parts, v)
+	}
+	if len(parts) == 0 {
 		return
 	}
 	a.Notify("WoW addons", strings.Join(parts, "\n"))
+}
+
+// newVersionNote is a line about a newer ghwow, once for each version; "" if there is none. It is
+// asked for only when a message is to be shown, and it does not wait long for GitHub.
+func (a *App) newVersionNote() string {
+	if a.NewVersion == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if v := a.NewVersion(ctx); v != "" {
+		return "ghwow " + v + " is out: run ghwow self-update"
+	}
+	return ""
 }

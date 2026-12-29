@@ -35,7 +35,7 @@ func versionService(t *testing.T, version string, rel *releases) (*Service, *tim
 	return s, &now
 }
 
-func TestANewerGhwowIsToldAndGitHubIsAskedOnceADay(t *testing.T) {
+func TestANewerGhwowIsToldAndGitHubIsAskedOnceAnHour(t *testing.T) {
 	rel := &releases{tag: "v0.2.1"}
 	s, now := versionService(t, "v0.2.0", rel)
 	ctx := context.Background()
@@ -43,14 +43,14 @@ func TestANewerGhwowIsToldAndGitHubIsAskedOnceADay(t *testing.T) {
 	if err != nil || got.Version != "v0.2.1" || got.URL != "https://github.com/nobbe/ghwow/releases/tag/v0.2.1" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	*now = now.Add(23 * time.Hour)
+	*now = now.Add(59 * time.Minute)
 	if got, _ = s.NewVersion(ctx, false); got.Version != "v0.2.1" || rel.asked != 1 {
-		t.Fatalf("the answer of today is kept: %+v, asked %d", got, rel.asked)
+		t.Fatalf("the answer of this hour is kept: %+v, asked %d", got, rel.asked)
 	}
-	*now = now.Add(2 * time.Hour)
+	*now = now.Add(2 * time.Minute)
 	rel.tag = "v0.3.0"
 	if got, _ = s.NewVersion(ctx, false); got.Version != "v0.3.0" || rel.asked != 2 {
-		t.Fatalf("after a day it asks again: %+v, asked %d", got, rel.asked)
+		t.Fatalf("after an hour it asks again: %+v, asked %d", got, rel.asked)
 	}
 	// a clock that went backwards does not keep the old answer for ever
 	*now = now.Add(-72 * time.Hour)
@@ -150,5 +150,28 @@ func TestUpgradeAsksForARelease(t *testing.T) {
 func TestTheClockIsTimeNowByDefault(t *testing.T) {
 	if d := time.Since((&Service{}).now()); d < 0 || d > time.Minute {
 		t.Errorf("%v", d)
+	}
+}
+
+func TestANewVersionIsToldAboutOnce(t *testing.T) {
+	rel := &releases{tag: "v0.2.1"}
+	s, now := versionService(t, "v0.2.0", rel)
+	ctx := context.Background()
+	if got := s.NewVersionToTell(ctx); got.Version != "v0.2.1" {
+		t.Fatalf("%+v", got)
+	}
+	*now = now.Add(3 * time.Hour)
+	if got := s.NewVersionToTell(ctx); got.Version != "" {
+		t.Fatalf("told already: %+v", got)
+	}
+	rel.tag = "v0.2.2"
+	*now = now.Add(3 * time.Hour)
+	if got := s.NewVersionToTell(ctx); got.Version != "v0.2.2" {
+		t.Fatalf("a newer one is news again: %+v", got)
+	}
+	rel.err = errors.New("offline")
+	*now = now.Add(3 * time.Hour)
+	if got := s.NewVersionToTell(ctx); got.Version != "" {
+		t.Fatalf("%+v", got)
 	}
 }

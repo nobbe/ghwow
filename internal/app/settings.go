@@ -18,7 +18,7 @@ type Settings struct {
 	AutoUpdate bool
 	// UpdateOnLaunch says that the addons are updated when Battle.net or the game starts.
 	UpdateOnLaunch bool
-	// VersionCheck says that ghwow looks once a day for a newer ghwow and tells.
+	// VersionCheck says that ghwow looks every hour for a newer ghwow and tells.
 	VersionCheck bool
 }
 

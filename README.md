@@ -56,11 +56,11 @@ make build        # -> bin/ghwow
 
 On Linux the first start puts an icon and a menu entry under `~/.local/share`.
 
-Once a day the window asks GitHub whether a newer ghwow has been released and says so at the top,
+Every hour (the window while it is open, the hook and the watcher when they show a message) ghwow asks GitHub whether a newer ghwow has been released and says so at the top,
 with an **Upgrade** button. Nothing is installed until you press it. The button downloads the archive
 for your system from the release, checks it against the `SHA256SUMS` of that release, and replaces
 the program that is running; start ghwow again to use the new one. (The checksum tells a broken
-download from a whole one. It is not a signature: releases are not signed yet.) Turn the daily look
+download from a whole one. It is not a signature: releases are not signed yet.) Turn the look
 off with "Look for a newer ghwow" in the settings. On the command line, `ghwow self-update --check`
 tells and `ghwow self-update` upgrades. A build from source (no version) never upgrades itself.
 

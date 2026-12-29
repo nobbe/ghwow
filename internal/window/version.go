@@ -12,18 +12,25 @@ import (
 	"github.com/golang-gui/goui/ui"
 )
 
-// askVersion looks for a newer ghwow in the background (GitHub is asked at most once a day) and
-// shows a line about it when there is one. A failure is not worth a message: it is tried again at
-// the next start.
+// versionEvery is how often an open window asks again (GitHub is asked at most once an hour, so
+// most of these answer from what was seen).
+const versionEvery = 15 * time.Minute
+
+// askVersion looks for a newer ghwow in the background, now and then for as long as the window is
+// open, and shows a line about it when there is one. A failure is not worth a message: it is
+// tried again at the next look.
 func (w *window) askVersion() {
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		got, _ := w.svc.NewVersion(ctx, false)
-		w.app.Post(func() {
-			w.newVersion = got
-			w.app.RequestUpdate()
-		})
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			got, _ := w.svc.NewVersion(ctx, false)
+			cancel()
+			w.app.Post(func() {
+				w.newVersion = got
+				w.app.RequestUpdate()
+			})
+			time.Sleep(versionEvery)
+		}
 	}()
 }
 

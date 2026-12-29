@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -18,5 +19,25 @@ func TestUpdatePrintsTheLibrariesOfAnAddonFromTheRepository(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q not in %q", want, got)
 		}
+	}
+}
+
+func TestAHookMessageSaysThereIsANewGhwow(t *testing.T) {
+	var shown []string
+	a := &App{Notify: func(_, body string) { shown = append(shown, body) }}
+	a.notifyHook(outcome{}, true)
+	a.NewVersion = func(context.Context) string { return "" }
+	a.notifyHook(outcome{}, true)
+	if len(shown) != 0 {
+		t.Fatalf("nothing to say: %v", shown)
+	}
+	a.NewVersion = func(context.Context) string { return "v0.9.0" }
+	a.notifyHook(outcome{notes: []string{"a note"}}, true)
+	if len(shown) != 1 || shown[0] != "a note\nghwow v0.9.0 is out: run ghwow self-update" {
+		t.Fatalf("%q", shown)
+	}
+	a.notifyHook(outcome{}, true)
+	if len(shown) != 2 || shown[1] != "ghwow v0.9.0 is out: run ghwow self-update" {
+		t.Fatalf("a message of its own: %q", shown)
 	}
 }

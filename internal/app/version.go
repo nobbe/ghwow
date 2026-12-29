@@ -10,7 +10,7 @@ import (
 )
 
 // checkEvery is how long an answer about the newest ghwow is kept before GitHub is asked again.
-const checkEvery = 24 * time.Hour
+const checkEvery = time.Hour
 
 // NewVersion is a newer ghwow than this one.
 type NewVersion struct {
@@ -26,7 +26,7 @@ func (s *Service) now() time.Time {
 }
 
 // NewVersion says whether a newer ghwow has been released ("" Version: no). GitHub is asked at most
-// once a day, and not at all when the person has turned the check off or this is not a release
+// once an hour, and not at all when the person has turned the check off or this is not a release
 // build; force asks now whatever the person's wish is (for `ghwow self-update --check`).
 func (s *Service) NewVersion(ctx context.Context, force bool) (NewVersion, error) {
 	p := s.loadPrefs()
@@ -53,7 +53,25 @@ func (s *Service) NewVersion(ctx context.Context, force bool) (NewVersion, error
 	return NewVersion{}, nil
 }
 
-// SetVersionCheck turns the daily look for a newer ghwow on or off.
+// NewVersionToTell is NewVersion, but only for a version that has not been told about yet (it is
+// told about once, by a desktop message); it is marked as told.
+func (s *Service) NewVersionToTell(ctx context.Context) NewVersion {
+	nv, err := s.NewVersion(ctx, false)
+	if err != nil || nv.Version == "" {
+		return NewVersion{}
+	}
+	p := s.loadPrefs()
+	if p.Told == nv.Version {
+		return NewVersion{}
+	}
+	p.Told = nv.Version
+	if s.savePrefs(p) != nil {
+		return NewVersion{}
+	}
+	return nv
+}
+
+// SetVersionCheck turns the look for a newer ghwow on or off.
 func (s *Service) SetVersionCheck(on bool) error {
 	p := s.loadPrefs()
 	p.NoVersionCheck = !on

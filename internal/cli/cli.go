@@ -50,6 +50,9 @@ type App struct {
 	// HasDisplay says whether a window can be shown (not so over ssh); nil means no.
 	HasDisplay func() bool
 	Version    string
+	// NewVersion says which newer ghwow there is that has not been told about yet ("" if none); nil
+	// leaves it out.
+	NewVersion func(ctx context.Context) string
 	// SelfPath is the program that runs (the one `self-update` replaces); "" leaves it out.
 	SelfPath string
 	// Hook keeps the Lutris game file in step with the config; nil leaves Lutris alone.
