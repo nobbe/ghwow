@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ghwow/internal/config"
+	"ghwow/internal/state"
 	"ghwow/internal/syncer"
 )
 
@@ -114,6 +115,9 @@ func (a *App) listOf(ctx context.Context, root *config.Root, tr syncer.Transport
 	for repo, ferr := range r.Failed {
 		res.errors = append(res.errors, repo+": "+firstLine(ferr))
 	}
+	if r.Pushed {
+		res.synced = append(res.synced, "addon list sent")
+	}
 	if err != nil {
 		res.errors = append(res.errors, firstLine(err))
 	} else if r.Dirty {
@@ -143,16 +147,26 @@ func (a *App) autoSettings(ctx context.Context, root *config.Root, sel config.Se
 			continue
 		}
 		for _, spec := range specs {
-			r, err := syncer.Settings(ctx, tr, a.store(), spec, opt)
-			if err != nil {
-				res.errors = append(res.errors, fmt.Sprintf("settings (%s): %s", spec.Flavor, firstLine(err)))
-				continue
-			}
-			res.info = append(res.info, fmt.Sprintf("%s settings: %d pulled, %d pushed", spec.Flavor, len(r.Pulled), len(r.Pushed)))
-			for _, k := range r.RemoteWon {
-				res.notes = append(res.notes, "Settings replaced by a newer copy from another machine: "+k+" (yours is in settings-backup)")
-			}
+			res.add(settingsOf(ctx, tr, a.store(), spec, opt))
 		}
+	}
+	return res
+}
+
+// settingsOf syncs the settings of one client for a hook.
+func settingsOf(ctx context.Context, tr syncer.Transport, store *state.Store, spec syncer.Spec, opt syncer.SettingsOptions) outcome {
+	var res outcome
+	r, err := syncer.Settings(ctx, tr, store, spec, opt)
+	if err != nil {
+		res.errors = append(res.errors, fmt.Sprintf("settings (%s): %s", spec.Flavor, firstLine(err)))
+		return res
+	}
+	res.info = append(res.info, fmt.Sprintf("%s settings: %d pulled, %d pushed", spec.Flavor, len(r.Pulled), len(r.Pushed)))
+	if len(r.Pushed)+len(r.Pulled) > 0 {
+		res.synced = append(res.synced, settingsMoved(spec.Flavor, len(r.Pushed), len(r.Pulled)))
+	}
+	for _, k := range r.RemoteWon {
+		res.notes = append(res.notes, "Settings replaced by a newer copy from another machine: "+k+" (yours is in settings-backup)")
 	}
 	return res
 }
@@ -190,4 +204,16 @@ func (a *App) cmdPostexit(ctx context.Context, args []string) error {
 	a.logRun("postexit.log", res)
 	a.notifyHook(res, false)
 	return nil
+}
+
+// settingsMoved says in a few words how many settings files went up and came down.
+func settingsMoved(flavor string, pushed, pulled int) string {
+	var parts []string
+	if pushed > 0 {
+		parts = append(parts, fmt.Sprintf("%d sent", pushed))
+	}
+	if pulled > 0 {
+		parts = append(parts, fmt.Sprintf("%d received", pulled))
+	}
+	return flavor + " settings: " + strings.Join(parts, ", ")
 }

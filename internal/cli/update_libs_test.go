@@ -41,3 +41,20 @@ func TestAHookMessageSaysThereIsANewGhwow(t *testing.T) {
 		t.Fatalf("a message of its own: %q", shown)
 	}
 }
+
+func TestASyncIsToldInTheMessageThatFollowsIt(t *testing.T) {
+	var shown []string
+	a := &App{Notify: func(_, body string) { shown = append(shown, body) }}
+	a.notifyHook(outcome{synced: []string{settingsMoved("forever", 3, 0), "addon list sent"}}, false)
+	a.notifyHook(outcome{synced: []string{settingsMoved("forever", 0, 2)}}, false)
+	a.notifyHook(outcome{}, false)
+	want := []string{"Synced: forever settings: 3 sent, addon list sent", "Synced: forever settings: 2 received"}
+	if len(shown) != 2 || shown[0] != want[0] || shown[1] != want[1] {
+		t.Fatalf("%q", shown)
+	}
+	var o outcome
+	o.add(outcome{synced: []string{"x"}})
+	if len(o.synced) != 1 {
+		t.Fatal("outcome.add keeps it")
+	}
+}

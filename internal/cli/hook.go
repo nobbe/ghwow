@@ -246,6 +246,7 @@ type outcome struct {
 	updated, errors []string
 	notes           []string // things the user should hear about, like a settings file that was replaced
 	info            []string // what the sync did, for the log only
+	synced          []string // what a sync moved, short: it is told in the message that follows a sync
 }
 
 func firstLine(err error) string {
@@ -345,6 +346,7 @@ func (o *outcome) add(more outcome) {
 	o.errors = append(o.errors, more.errors...)
 	o.notes = append(o.notes, more.notes...)
 	o.info = append(o.info, more.info...)
+	o.synced = append(o.synced, more.synced...)
 }
 
 // prelaunchClient updates the addons of one client.
@@ -389,6 +391,9 @@ func (a *App) notifyHook(res outcome, withUpdates bool) {
 	var parts []string
 	if withUpdates && len(res.updated) > 0 {
 		parts = append(parts, "Updated: "+strings.Join(res.updated, ", "))
+	}
+	if len(res.synced) > 0 {
+		parts = append(parts, "Synced: "+strings.Join(res.synced, ", "))
 	}
 	parts = append(parts, res.notes...)
 	if len(res.errors) > 0 {

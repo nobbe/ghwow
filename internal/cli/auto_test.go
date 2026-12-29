@@ -35,16 +35,22 @@ func TestPostexitSendsUpAndPrelaunchBringsDown(t *testing.T) {
 		t.Fatalf("a hook is silent: %q %q", a.out, a.errW)
 	}
 	contains(t, read(t, filepath.Join(a.dir, "postexit.log")), `updated=[] errors=[]`, "forever settings: 0 pulled, 1 pushed")
-	if shown != nil {
-		t.Fatalf("a routine sync is not announced: %v", shown)
+	if len(shown) != 1 || shown[0] != "Synced: addon list sent, forever settings: 1 sent" {
+		t.Fatalf("a sync that moved something is told in one line: %v", shown)
 	}
+	shown = nil
 	b.must("prelaunch")
 	if got := read(t, b.svFile("Main.lua")); got != "Main = {9}\n" {
 		t.Fatalf("the settings came down before the game started: %q", got)
 	}
 	contains(t, read(t, filepath.Join(b.dir, "prelaunch.log")), "forever settings: 1 pulled")
+	if len(shown) != 1 || shown[0] != "Synced: forever settings: 1 received" {
+		t.Fatalf("what came down is told too: %v", shown)
+	}
+	shown = nil
+	b.must("postexit")
 	if shown != nil {
-		t.Fatalf("still nothing worth a message: %v", shown)
+		t.Fatalf("a sync that moved nothing says nothing: %v", shown)
 	}
 }
 

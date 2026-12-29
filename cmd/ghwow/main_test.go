@@ -209,3 +209,32 @@ func TestOnlyAReleaseBuildLooksForANewerGhwow(t *testing.T) {
 		}
 	}
 }
+
+func TestToastTextIsNotPartOfTheScript(t *testing.T) {
+	name, args, env := toastCommand("T\x00", `"; Remove-Item x; "`)
+	if name != "powershell.exe" || args[len(args)-1] != toastScript || strings.Contains(toastScript, "Remove-Item") {
+		t.Fatalf("%s %q", name, args)
+	}
+	if len(env) != 2 || env[0] != "GHWOW_TITLE=T" || env[1] != `GHWOW_BODY="; Remove-Item x; "` {
+		t.Fatalf("%q", env)
+	}
+}
+
+func TestShowToastRunsTheCommandWithoutFailingWhereThereIsNoPowerShell(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	showToast("T", "body") // no powershell.exe here: nothing happens, and nothing breaks
+	dir := t.TempDir()
+	out := filepath.Join(dir, "env")
+	script := "#!/bin/sh\necho \"$GHWOW_TITLE|$GHWOW_BODY\" > " + out + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "powershell.exe"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	old := hostOS
+	hostOS = "windows"
+	defer func() { hostOS = old }()
+	notify("Title", "Body") // on Windows it is a toast, not notify-send
+	if got, err := os.ReadFile(out); err != nil || strings.TrimSpace(string(got)) != "Title|Body" {
+		t.Fatalf("%q %v", got, err)
+	}
+}

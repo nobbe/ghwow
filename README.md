@@ -27,6 +27,9 @@ trademark of Blizzard Entertainment.*
   each with its own list of addons.
 - **Updates on their own**: when Battle.net starts (the window or `ghwow watch` is running, and/or a
   Lutris pre-launch hook), or when the window opens. Both can be turned off.
+  Watching only happens while ghwow runs (the window, or `ghwow watch`). When a sync moves something
+  (settings or the addon list) ghwow says so in one line: a desktop message (`notify-send` on Linux, a
+  toast on Windows). A sync that moves nothing says nothing.
 - **Sync between computers** through a private GitHub repository (or a folder that Syncthing or
   Nextcloud keeps in step): the addon list, the program's settings, and, if you want, the addons' own
   settings (`SavedVariables`). That covers addons you installed by hand too: they are listed under

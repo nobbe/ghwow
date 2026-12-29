@@ -63,8 +63,15 @@ func hasDisplay() bool {
 	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != ""
 }
 
-// notify shows a desktop message, if notify-send is there.
+// hostOS is the system this runs on (a variable so that a test can be Windows).
+var hostOS = runtime.GOOS
+
+// notify shows a desktop message: a toast on Windows, notify-send where that is there.
 func notify(title, body string) {
+	if hostOS == "windows" {
+		showToast(title, body)
+		return
+	}
 	if path, err := exec.LookPath("notify-send"); err == nil {
 		_ = quiet.Command(path, "-a", "ghwow", "-i", "applications-games", title, body).Run()
 	}
@@ -181,4 +188,28 @@ func releaseVersion(v string) string {
 		return v
 	}
 	return ""
+}
+
+// toastScript shows a Windows toast with the text of two environment variables: the text is never
+// part of the script, so nothing in it can be taken for a command.
+const toastScript = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$n = $t.GetElementsByTagName('text')
+$n.Item(0).AppendChild($t.CreateTextNode($env:GHWOW_TITLE)) > $null
+$n.Item(1).AppendChild($t.CreateTextNode($env:GHWOW_BODY)) > $null
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($t))`
+
+// showToast runs the toast command; it is what notify does on Windows.
+func showToast(title, body string) {
+	name, args, env := toastCommand(title, body)
+	cmd := quiet.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
+	_ = cmd.Run()
+}
+
+// toastCommand is the program, arguments and extra environment that show a toast.
+func toastCommand(title, body string) (name string, args, env []string) {
+	clean := func(s string) string { return strings.ReplaceAll(s, "\x00", "") }
+	return "powershell.exe", []string{"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", toastScript},
+		[]string{"GHWOW_TITLE=" + clean(title), "GHWOW_BODY=" + clean(body)}
 }
