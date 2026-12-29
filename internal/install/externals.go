@@ -125,12 +125,12 @@ func (p *extParser) finish() {
 	e.Ref = firstOf(p.c, p.tag, p.br)
 	switch {
 	case p.typ != "" && p.typ != "git":
-		e.Why = p.typ
+		e.Why = otherType(p.typ)
 	case p.url == "":
 		e.Why = "no url"
 	case GitHubRepo(p.url) == "":
 		e.Why = "not on GitHub"
-	case e.Ref != "" && !plainRef.MatchString(e.Ref):
+	case e.Ref != "" && !okRef(e.Ref):
 		e.Why = "odd version"
 	default:
 		e.Repo = GitHubRepo(p.url)
@@ -163,6 +163,25 @@ func splitKV(line string) (k, v string) {
 	return unquote(k), unquote(v)
 }
 
+// otherType names a version control system that is not git; what a .pkgmeta says it is is not shown
+// as it stands (it could be anything, control characters among it).
+func otherType(typ string) string {
+	if typ == "svn" || typ == "hg" {
+		return typ
+	}
+	return "not git"
+}
+
+// okRef says whether a tag, commit or branch name is fit to put in a URL: git's own rules keep ".."
+// and empty parts out of names, and so do these.
+func okRef(ref string) bool {
+	return plainRef.MatchString(ref) && plainPath(ref) && !strings.Contains(ref, "..")
+}
+
+// externalsBudget is all that the libraries of one install may unpack to, together; a library is
+// small, so this is far less than what the addon itself may be.
+var externalsBudget = Limits{MaxBytes: 128 << 20, MaxFiles: 10_000}
+
 // externalDir says whether dir can be a folder below the addon's: plain names all the way.
 func externalDir(dir string) bool {
 	if !plainPath(dir) {
@@ -188,6 +207,13 @@ func (i *Installer) addExternals(ctx context.Context, root, tmp string) (Extra, 
 	if err != nil {
 		return ex, nil
 	}
+	left := externalsBudget
+	if i.Limits.MaxBytes < left.MaxBytes {
+		left.MaxBytes = i.Limits.MaxBytes
+	}
+	if i.Limits.MaxFiles < left.MaxFiles {
+		left.MaxFiles = i.Limits.MaxFiles
+	}
 	for n, e := range ParseExternals(string(data)) {
 		if err := ctx.Err(); err != nil {
 			return ex, err
@@ -203,7 +229,7 @@ func (i *Installer) addExternals(ctx context.Context, root, tmp string) (Extra, 
 		case n >= maxExternals:
 			why = "too many"
 		default:
-			why = i.fetchExternal(ctx, e, realRoot, filepath.Join(tmp, fmt.Sprintf("ext%d", n)))
+			why = i.fetchExternal(ctx, e, realRoot, filepath.Join(tmp, fmt.Sprintf("ext%d", n)), &left)
 		}
 		switch {
 		case why == "":
@@ -224,12 +250,17 @@ func shownDir(dir string) string {
 }
 
 // fetchExternal puts one library into place below realRoot; it returns why not, or "".
-func (i *Installer) fetchExternal(ctx context.Context, e External, realRoot, work string) string {
+// left is what the libraries may still unpack to, and is reduced by what this one took.
+func (i *Installer) fetchExternal(ctx context.Context, e External, realRoot, work string, left *Limits) string {
+	defer os.RemoveAll(work) // what is not moved into place is not kept
 	dest := filepath.Join(realRoot, filepath.FromSlash(e.Dir))
 	ref := e.Ref
 	if ref == "" {
 		b, err := i.Source.DefaultBranch(ctx, e.Repo)
 		if err != nil {
+			return "not found"
+		}
+		if !okRef(b) {
 			return "not found"
 		}
 		ref = b
@@ -241,10 +272,12 @@ func (i *Installer) fetchExternal(ctx context.Context, e External, realRoot, wor
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return "no room"
 	}
-	src, err := ExtractTar(tar, work, i.Limits)
+	src, err := ExtractTar(tar, work, *left)
 	if err != nil {
 		return "not readable"
 	}
+	files, size := usage(work)
+	left.MaxFiles, left.MaxBytes = max(left.MaxFiles-files, 0), max(left.MaxBytes-size, 0)
 	parent := filepath.Dir(dest)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return "no room"
@@ -270,4 +303,17 @@ func carried(realRoot, dir string) bool {
 	}
 	list, _ := os.ReadDir(p)
 	return !st.IsDir() || len(list) > 0
+}
+
+// usage counts the files below dir and their size.
+func usage(dir string) (files int, size int64) {
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				files, size = files+1, size+info.Size()
+			}
+		}
+		return nil
+	})
+	return files, size
 }

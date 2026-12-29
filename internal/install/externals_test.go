@@ -53,10 +53,16 @@ func TestParseExternals(t *testing.T) {
 		"  Libs/Typed:\r\n" +
 		"    url: https://github.com/o/typed\r\n" +
 		"    type: svn\r\n" +
+		"  Libs/Weird:\r\n" +
+		"    url: https://github.com/o/w\r\n" +
+		"    type: \"x\\u001b[2Jy\"\r\n" +
 		"  Libs/Bare:\r\n" +
 		"  Libs/Odd:\r\n" +
 		"    url: https://github.com/o/odd\r\n" +
 		"    tag: \"a b\"\r\n" +
+		"  Libs/Dots:\r\n" +
+		"    url: https://github.com/o/dots\r\n" +
+		"    tag: a/../b\r\n" +
 		"move-folders:\r\n" +
 		"  A/Libs: Libs\r\n"
 	want := []External{
@@ -65,8 +71,10 @@ func TestParseExternals(t *testing.T) {
 		{Dir: "Libs/Pinned", Repo: "o/pin", Ref: "abc123"},
 		{Dir: "Libs/Svn", Why: "not on GitHub"},
 		{Dir: "Libs/Typed", Why: "svn"},
+		{Dir: "Libs/Weird", Why: "not git"},
 		{Dir: "Libs/Bare", Why: "no url"},
 		{Dir: "Libs/Odd", Ref: "a b", Why: "odd version"},
+		{Dir: "Libs/Dots", Ref: "a/../b", Why: "odd version"},
 	}
 	if got := ParseExternals(text); !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v\nwant %+v", got, want)
@@ -90,7 +98,7 @@ func rootAddon(t *testing.T, pkgmeta string, more ...entry) *fake {
 	f.tarballs["o/r"] = tarGz(t, append(list, more...)...)
 	f.tarballs["l/stub"] = tarGz(t, entry{Name: "l-stub-1/"}, entry{Name: "l-stub-1/LibStub.lua", Body: "stub"})
 	f.tarballs["l/ace"] = tarGz(t, entry{Name: "l-ace-1/"}, entry{Name: "l-ace-1/Ace.lua", Body: "ace"})
-	f.branch["l/stub"] = "master"
+	f.branch["l/stub"], f.branch["l/ace"], f.branch["l/bad"] = "master", "master", "master"
 	return f
 }
 
@@ -189,5 +197,22 @@ func TestExternalsAreNotFetchedForAnAddonThatDoesNotFit(t *testing.T) {
 		if c == "Tarball:master" {
 			t.Fatal("a library was fetched for nothing")
 		}
+	}
+}
+
+func TestExternalsShareOneBudget(t *testing.T) {
+	f := rootAddon(t, "externals:\n  Libs/A: https://github.com/l/stub\n  Libs/B: https://github.com/l/stub\n  Libs/C: https://github.com/l/ace\n")
+	e := newEnv(t, f)
+	e.inst.Limits = Limits{MaxBytes: 1 << 20, MaxFiles: 100}
+	old := externalsBudget
+	externalsBudget = Limits{MaxBytes: 1 << 20, MaxFiles: 2} // two files for all of them
+	defer func() { externalsBudget = old }()
+	res, err := e.install(config.Addon{Repo: "o/r", Mode: "main"}, false)
+	if err != nil || len(res.Libs.Fetched) != 2 || len(res.Libs.Missing) != 1 || !strings.Contains(res.Libs.Missing[0], "Libs/C (not readable)") {
+		t.Fatalf("%+v %v", res.Libs, err)
+	}
+	// a library that fails leaves nothing of its own behind
+	if exists(filepath.Join(e.target.AddonsDir, "A", "Libs", "C")) {
+		t.Fatal("left behind")
 	}
 }
