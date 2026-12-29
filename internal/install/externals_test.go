@@ -101,10 +101,12 @@ func TestInstallFromTheRepositoryFetchesGitHubExternals(t *testing.T) {
 		"  Libs/Kept: https://github.com/l/stub\n"+
 		"  Libs/Empty: https://github.com/l/stub\n"+
 		"  Libs/Svn: https://repos.wowace.com/wow/x/trunk\n"+
+		"  Libs/SvnKept: https://repos.wowace.com/wow/y/trunk\n"+
 		"  ../Escape: https://github.com/l/stub\n"+
 		"  Libs/Gone: https://github.com/l/gone\n"+
 		"  Libs/Unreadable: https://github.com/l/bad\n",
 		entry{Name: "o-r-c51fa88/Libs/Kept/mine.lua", Body: "mine"},
+		entry{Name: "o-r-c51fa88/Libs/SvnKept/own.lua", Body: "own"},
 		entry{Name: "o-r-c51fa88/Libs/Empty/"})
 	f.repoErr = map[string]error{"l/gone": errors.New("404")}
 	f.tarballs["l/bad"] = []byte("not a tarball")

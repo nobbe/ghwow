@@ -196,6 +196,8 @@ func (i *Installer) addExternals(ctx context.Context, root, tmp string) (Extra, 
 		switch {
 		case !externalDir(e.Dir):
 			why = "unsafe folder"
+		case carried(realRoot, e.Dir):
+			why = "in the repository"
 		case e.Repo == "":
 			why = e.Why
 		case n >= maxExternals:
@@ -224,11 +226,6 @@ func shownDir(dir string) string {
 // fetchExternal puts one library into place below realRoot; it returns why not, or "".
 func (i *Installer) fetchExternal(ctx context.Context, e External, realRoot, work string) string {
 	dest := filepath.Join(realRoot, filepath.FromSlash(e.Dir))
-	if st, err := os.Lstat(dest); err == nil {
-		if empty, _ := isEmptyDir(dest); !st.IsDir() || !empty {
-			return "in the repository" // the repository carries it, or something else is in the way
-		}
-	}
 	ref := e.Ref
 	if ref == "" {
 		b, err := i.Source.DefaultBranch(ctx, e.Repo)
@@ -263,7 +260,14 @@ func (i *Installer) fetchExternal(ctx context.Context, e External, realRoot, wor
 	return ""
 }
 
-func isEmptyDir(p string) (bool, error) {
-	list, err := os.ReadDir(p)
-	return len(list) == 0, err
+// carried says whether the repository has the folder already, with something in it, or has
+// something else in its place: then it is left alone.
+func carried(realRoot, dir string) bool {
+	p := filepath.Join(realRoot, filepath.FromSlash(dir))
+	st, err := os.Lstat(p)
+	if err != nil {
+		return false
+	}
+	list, _ := os.ReadDir(p)
+	return !st.IsDir() || len(list) > 0
 }
