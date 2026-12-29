@@ -548,9 +548,15 @@ func TestInspectReadsWhatAPkgmetaSaysTheRootAddonIsCalled(t *testing.T) {
 			"o/Big|.pkgmeta":                 strings.Repeat("x", 1<<20+1),
 		},
 	}
+	f.trees["o/Libs"] = tree("Libs.toc", ".pkgmeta")
+	f.files["o/Libs|Libs.toc"] = "## Interface: 16001\n"
+	f.files["o/Libs|.pkgmeta"] = "externals:\n  Libs/A: https://github.com/l/a\n  Libs/B: https://github.com/l/b\n  Libs/C: https://repos.wowace.com/x\n"
 	s := &Searcher{Src: f}
 	q := Query{Interface: 16001, Flavor: "forever"}
 	ctx := context.Background()
+	if i := s.Inspect(ctx, Hit{Repo: repo("o/Libs", 1)}, q); i.Libs != 2 || i.LibsLost != 1 {
+		t.Errorf("libraries it can and cannot fetch: %+v", i)
+	}
 	for repoName, want := range map[string]string{"o/Thanks-for-the-Buff": "TFTB", "o/Plain": "", "o/Big": "", "o/Gone": ""} {
 		if i := s.Inspect(ctx, Hit{Repo: repo(repoName, 1)}, q); !i.Compat || i.Folder != want {
 			t.Errorf("%s: %+v", repoName, i)

@@ -23,10 +23,13 @@ type Info struct {
 	Subdirs    []string `json:"subdirs,omitempty"`
 	// Folder is what an addon that is the whole repository is called when it is installed, if its
 	// .pkgmeta says ("package-as"): the repository "Thanks-for-the-Buff" is the folder "TFTB".
-	Folder        string `json:"folder,omitempty"`
-	Mode          string `json:"mode"` // release or main
-	ReleaseFlavor bool   `json:"release_flavor,omitempty"`
-	Error         string `json:"error,omitempty"`
+	Folder string `json:"folder,omitempty"`
+	// Libs and LibsLost are the libraries its .pkgmeta lists as externals: those that ghwow can fetch
+	// from GitHub when it installs from the repository, and those that it cannot.
+	Libs, LibsLost int    `json:",omitempty"`
+	Mode           string `json:"mode"` // release or main
+	ReleaseFlavor  bool   `json:"release_flavor,omitempty"`
+	Error          string `json:"error,omitempty"`
 	// what the addon's own .toc says (see describe)
 	Title, Author, Notes, Version string `json:",omitempty"`
 	Icon                          []byte `json:",omitempty"` // a small PNG
@@ -131,7 +134,7 @@ func (s *Searcher) inspectUncached(ctx context.Context, h Hit, q Query) Info {
 	}
 	if len(info.Subdirs) == 1 && info.Subdirs[0] == "" {
 		info.Subdirs = nil // an addon in the root needs no subdir
-		info.Folder = s.packageAs(ctx, r, tree)
+		info.Folder, info.Libs, info.LibsLost = s.pkgmeta(ctx, r, tree)
 	}
 	s.markRelease(ctx, &info, q.Flavor)
 	for n := range ifaces {
@@ -315,18 +318,25 @@ func sortTocs(tocs []string, stem string) []string {
 	return sorted
 }
 
-// packageAs is the folder name that the .pkgmeta in the root of a repository gives its addon, "" if
-// there is none. Only a file that is in the tree is asked for.
-func (s *Searcher) packageAs(ctx context.Context, r github.Repo, tree []github.TreeEntry) string {
+// pkgmeta reads the .pkgmeta in the root of a repository, if the tree has one: the folder name it
+// gives its addon ("" if none) and how many of its externals can be fetched, and how many cannot.
+func (s *Searcher) pkgmeta(ctx context.Context, r github.Repo, tree []github.TreeEntry) (folder string, libs, lost int) {
 	for _, e := range tree {
 		if e.Path != ".pkgmeta" {
 			continue
 		}
 		data, err := s.Src.RawFile(ctx, r.FullName, ".pkgmeta", r.DefaultBranch)
 		if err != nil || len(data) > 1<<20 {
-			return ""
+			return "", 0, 0
 		}
-		return install.PackageAsText(string(data))
+		for _, x := range install.ParseExternals(string(data)) {
+			if x.Repo != "" {
+				libs++
+			} else {
+				lost++
+			}
+		}
+		return install.PackageAsText(string(data)), libs, lost
 	}
-	return ""
+	return "", 0, 0
 }

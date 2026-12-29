@@ -829,3 +829,26 @@ func TestGuessOfWithoutAReadableToc(t *testing.T) {
 		t.Error("a .toc that cannot be read points nowhere")
 	}
 }
+
+func TestUpdateReportsLibrariesItCouldNotFetch(t *testing.T) {
+	e := newEnv(t)
+	var raw bytes.Buffer
+	tw := tar.NewWriter(&raw)
+	for n, body := range map[string]string{"o-b-1/B/B.toc": "## Interface: 16001\n", "o-b-1/.pkgmeta": "externals:\n  B/Libs/Old: https://repos.wowace.com/wow/old/trunk\n"} {
+		tw.WriteHeader(&tar.Header{Name: n, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		tw.Write([]byte(body))
+	}
+	tw.Close()
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write(raw.Bytes())
+	zw.Close()
+	e.f.tarballs = map[string][]byte{"o/b": gz.Bytes()}
+	rep, err := e.s.Update(context.Background(), "p/forever", []string{"o/b"}, false)
+	if err != nil || len(rep.Updated) != 1 || len(rep.LibsMissing) != 1 || !strings.Contains(rep.LibsMissing[0], "B/Libs/Old (not on GitHub)") {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	if got := rep.Summary(); !strings.HasPrefix(got, "1 updated, libraries missing: o/b: ") {
+		t.Fatal(got)
+	}
+}

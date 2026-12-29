@@ -18,7 +18,11 @@ trademark of Blizzard Entertainment.*
   stars, with a description, the author and the addon's icon. Star the ones you like.
 - **Install and update**: from the latest release, or from the default branch when there is none. Only
   the folders the addon needs are fetched (a repository with big data files is not downloaded whole).
-  One addon, or *Update all*, with a progress bar.
+  One addon, or *Update all*, with a progress bar. A repository without a release has not been through
+  the packager, so the libraries its `.pkgmeta` lists under `externals` are not in it: ghwow fetches
+  those that are on GitHub (at the tag, commit or branch the `.pkgmeta` names, never over a folder the
+  repository carries itself) and says which ones it could not get (svn and other hosts). A release is
+  used as it is.
 - **Several clients**: Wine/Lutris prefixes with one or more clients each (retail, classic, Forever...),
   each with its own list of addons.
 - **Updates on their own**: when Battle.net starts (the window or `ghwow watch` is running, and/or a

@@ -264,6 +264,7 @@ type Report struct {
 	Updated      []string // the addons that were changed
 	NotForClient []string
 	Failed       []string // "repo: why"
+	LibsMissing  []string // "repo: libraries its .pkgmeta lists that could not be fetched"
 }
 
 // Summary is the report as one line.
@@ -274,6 +275,9 @@ func (r Report) Summary() string {
 	}
 	if n := len(r.Failed); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d failed: %s", n, r.Failed[0]))
+	}
+	if n := len(r.LibsMissing); n > 0 {
+		parts = append(parts, fmt.Sprintf("libraries missing: %s", r.LibsMissing[0]))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -320,6 +324,9 @@ func (s *Service) Update(ctx context.Context, key string, repos []string, force 
 			rep.Failed = append(rep.Failed, a.Repo+": "+first)
 		case res.Outcome == install.Updated:
 			rep.Updated = append(rep.Updated, a.Repo)
+			if len(res.Libs.Missing) > 0 {
+				rep.LibsMissing = append(rep.LibsMissing, a.Repo+": "+strings.Join(res.Libs.Missing, ", "))
+			}
 		case res.Outcome == install.NotForClient:
 			rep.NotForClient = append(rep.NotForClient, a.Repo)
 		}

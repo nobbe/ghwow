@@ -21,6 +21,7 @@ type fake struct {
 	tarballs map[string][]byte // by repo
 	assets   map[int64][]byte
 	err      map[string]error // by method name
+	repoErr  map[string]error // by repo, for Tarball and DefaultBranch
 	calls    []string
 }
 
@@ -28,6 +29,9 @@ func (f *fake) fail(m string) error { return f.err[m] }
 
 func (f *fake) DefaultBranch(_ context.Context, repo string) (string, error) {
 	f.calls = append(f.calls, "DefaultBranch")
+	if err := f.repoErr[repo]; err != nil {
+		return "", err
+	}
 	return f.branch[repo], f.fail("DefaultBranch")
 }
 func (f *fake) HeadSHA(_ context.Context, repo, b string) (string, error) {
@@ -40,6 +44,9 @@ func (f *fake) LatestRelease(_ context.Context, repo string) (github.Release, er
 }
 func (f *fake) Tarball(_ context.Context, repo, ref string) ([]byte, error) {
 	f.calls = append(f.calls, "Tarball:"+ref)
+	if err := f.repoErr[repo]; err != nil {
+		return nil, err
+	}
 	return f.tarballs[repo], f.fail("Tarball")
 }
 func (f *fake) ReleaseAsset(_ context.Context, _ string, id int64) ([]byte, error) {

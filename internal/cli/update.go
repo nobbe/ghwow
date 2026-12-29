@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ghwow/internal/client"
 	"ghwow/internal/install"
@@ -94,5 +95,11 @@ func (a *App) printResult(lab string, r install.Result) {
 			extra = fmt.Sprintf("; skipped %d for other clients", len(r.Skipped))
 		}
 		fmt.Fprintf(a.Out, "  %s%s: %s -> %s  (%s%s)\n", lab, r.Repo, install.Short(r.From), install.Short(r.To), joinNames(r.Folders), extra)
+		if len(r.Libs.Fetched) > 0 {
+			fmt.Fprintf(a.Out, "      libraries from its .pkgmeta: %s\n", strings.Join(r.Libs.Fetched, ", "))
+		}
+		if len(r.Libs.Missing) > 0 {
+			fmt.Fprintf(a.Out, "      libraries it asks for that ghwow could not fetch (the addon may not work): %s\n", strings.Join(r.Libs.Missing, ", "))
+		}
 	}
 }

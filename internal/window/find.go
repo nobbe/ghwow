@@ -262,7 +262,7 @@ func foundEntry(f app.Found) entry {
 	e.extra = append(e.extra, versionLine(f.Version)...)
 	how := "Installs from the latest " + f.Mode
 	if f.Mode == "main" {
-		how = "Installs the main branch (no release)"
+		how = "Installs the main branch (no release)" + libsNote(f.Info)
 	}
 	e.extra = append(e.extra, how)
 	if m := joinFolders(f.Subdirs); m != "" {
@@ -307,4 +307,18 @@ func (w *window) modeBar() ui.View {
 		return b
 	}
 	return ui.HBox(btn("My addons", false), btn("Find addons", true)).Spacing(8)
+}
+
+// libsNote says what ghwow does about the libraries a repository without a release needs: it is
+// not packaged, so they are not in it.
+func libsNote(i search.Info) string {
+	switch {
+	case i.Libs > 0 && i.LibsLost > 0:
+		return fmt.Sprintf("; fetches %d of its %d libraries from GitHub, %d it cannot get may be missing", i.Libs, i.Libs+i.LibsLost, i.LibsLost)
+	case i.Libs > 0:
+		return fmt.Sprintf("; fetches its %d libraries from GitHub", i.Libs)
+	case i.LibsLost > 0:
+		return fmt.Sprintf("; %d of its libraries cannot be fetched, so it may not work", i.LibsLost)
+	}
+	return ""
 }

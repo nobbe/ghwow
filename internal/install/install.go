@@ -106,6 +106,7 @@ type Result struct {
 	From, To string   // installed version before and after (Latest when nothing was done)
 	Folders  []string // what is installed now
 	Skipped  []string // folders left out because they are for other clients
+	Libs     Extra    // the libraries a repository's .pkgmeta lists, when it was installed from the repository
 }
 
 // IncompatibleError means none of the addon's folders lists the client's Interface number.
@@ -141,7 +142,7 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 		return Result{}, err
 	}
 	defer os.RemoveAll(tmp)
-	found, skippedNames, err := i.stage(ctx, s, entry, t, st, tmp)
+	found, skippedNames, libs, err := i.stage(ctx, s, entry, t, st, tmp)
 	if err != nil {
 		return Result{}, err
 	}
@@ -156,7 +157,7 @@ func (i *Installer) Install(ctx context.Context, s *Session, entry config.Addon,
 	if err := InstallFolders(t.AddonsDir, found); err != nil {
 		return Result{}, err
 	}
-	res.Folders, res.Skipped = Names(found), skippedNames
+	res.Folders, res.Skipped, res.Libs = Names(found), skippedNames, libs
 	if err := s.removeLeftovers(t.AddonsDir, entry.Repo, res.Folders); err != nil {
 		return Result{}, err
 	}
@@ -245,30 +246,36 @@ func (t Target) allowed(clash []string) bool {
 
 // stage downloads the newest version into tmp and picks the addon folders to install. If none of
 // them fits the client, that is recorded and an *IncompatibleError returned.
-func (i *Installer) stage(ctx context.Context, s *Session, entry config.Addon, t Target, st Status, tmp string) ([]Folder, []string, error) {
+func (i *Installer) stage(ctx context.Context, s *Session, entry config.Addon, t Target, st Status, tmp string) ([]Folder, []string, Extra, error) {
 	root, err := i.unpack(ctx, entry, t, st, tmp)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, Extra{}, err
 	}
 	found, err := AddonDirs(root, entry)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, Extra{}, err
 	}
-	if entry.AllModules {
-		return found, nil, nil
-	}
-	kept := FilterCompatible(found, t.Interface)
-	if len(kept) == 0 {
-		// Remember that this version has nothing for the client, but keep what is installed from
-		// before on record, so that it can still be found and removed.
-		cur, _ := s.Get(entry.Repo)
-		cur.Incompatible, cur.Mode = st.Latest, entry.Mode
-		if err := s.put(entry.Repo, cur); err != nil {
-			return nil, nil, err
+	kept, skipped := found, []string(nil)
+	if !entry.AllModules {
+		if kept = FilterCompatible(found, t.Interface); len(kept) == 0 {
+			// Remember that this version has nothing for the client, but keep what is installed from
+			// before on record, so that it can still be found and removed.
+			cur, _ := s.Get(entry.Repo)
+			cur.Incompatible, cur.Mode = st.Latest, entry.Mode
+			if err := s.put(entry.Repo, cur); err != nil {
+				return nil, nil, Extra{}, err
+			}
+			return nil, nil, Extra{}, &IncompatibleError{Repo: entry.Repo, Interface: t.Interface, Folders: len(found)}
 		}
-		return nil, nil, &IncompatibleError{Repo: entry.Repo, Interface: t.Interface, Folders: len(found)}
+		skipped = leftOut(found, kept)
 	}
-	return kept, leftOut(found, kept), nil
+	var libs Extra
+	if entry.Mode == "main" { // a release has been through the packager, a repository has not
+		if libs, err = i.addExternals(ctx, root, tmp); err != nil {
+			return nil, nil, Extra{}, err
+		}
+	}
+	return kept, skipped, libs, nil
 }
 
 // leftOut are the names in all that are not in kept, sorted.
