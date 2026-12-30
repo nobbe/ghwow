@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,20 @@ func queries(terms string, owners []string, q Query) []string {
 	if q.Broad {
 		out = append(out, strings.TrimSpace(terms+" wow "+strings.ReplaceAll(q.Flavor, "_", " ")+" addon in:name,description,readme"))
 	}
+	return append(out, wordQueries(terms, q)...)
+}
+
+// wordQueries are the searches that find what the name search misses: each word of a longer search on its
+// own, and Lua repositories that mention WoW.
+func wordQueries(terms string, q Query) []string {
+	var out []string
+	// "bigwigs forever" asks for both words in a name, which misses BigWigs itself: each word of a
+	// longer search is also tried on its own, and the hits that match more of the words rank higher.
+	if words := searchWords(terms); len(words) > 1 {
+		for _, w := range words {
+			out = append(out, w+" in:name")
+		}
+	}
 	if terms != "" {
 		// A small addon without topics or stars never surfaces in a name search, but a Lua repository
 		// that also mentions wow, classic or the flavor does.
@@ -201,9 +216,50 @@ func (s *Searcher) findUncached(ctx context.Context, q Query) ([]Hit, error) {
 	}
 	lists = append(lists, more...)
 	hits := interleave(lists, math.MaxInt)
-	// The best known come first: the order of the search only decides between equals.
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Repo.Stars > hits[j].Repo.Stars })
+	// The best known come first: the order of the search only decides between equals. When the search
+	// has several words, the repositories that match more of them come before the better known ones.
+	words := searchWords(terms)
+	score := func(h Hit) int { return wordScore(h.Repo, words) }
+	sort.SliceStable(hits, func(i, j int) bool {
+		if len(words) > 1 {
+			if a, b := score(hits[i]), score(hits[j]); a != b {
+				return a > b
+			}
+		}
+		return hits[i].Repo.Stars > hits[j].Repo.Stars
+	})
 	return hits, nil
+}
+
+const maxSearchWords = 3 // words of a search that are also asked on their own
+
+// searchWords are the words of a search worth asking for on their own: three letters or more, no
+// qualifiers such as topic:x, each once, the first few.
+func searchWords(terms string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(strings.ToLower(terms)) {
+		if len(w) < 3 || strings.Contains(w, ":") || seen[w] {
+			continue
+		}
+		seen[w] = true
+		if out = append(out, w); len(out) == maxSearchWords {
+			break
+		}
+	}
+	return out
+}
+
+// wordScore is how many of the words are in the name, description or topics of a repository.
+func wordScore(r github.Repo, words []string) int {
+	text := strings.ToLower(r.Name + " " + r.Description + " " + strings.Join(r.Topics, " "))
+	n := 0
+	for _, w := range words {
+		if strings.Contains(text, w) {
+			n++
+		}
+	}
+	return n
 }
 
 // repoSearches asks GitHub the queries one by one and keeps the repositories not seen before. A query
@@ -380,6 +436,10 @@ func tocNamed(name, folder string) bool {
 	}
 	return true
 }
+
+const codePageSize = github.CodePageSize
+
+func itoa(n int) string { return strconv.Itoa(n) }
 
 func cutSuffixFold(s, suffix string) (string, bool) {
 	if len(s) < len(suffix) || !strings.EqualFold(s[len(s)-len(suffix):], suffix) {

@@ -162,7 +162,13 @@ func joinFolders(list []string) string {
 	if len(list) == 0 {
 		return ""
 	}
-	return strings.Join(list, ", ")
+	names := make([]string, len(list))
+	for i, d := range list {
+		if names[i] = d; d == "" {
+			names[i] = "(top folder)" // the addon that is the repository itself
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 func versionLine(version string) []string {

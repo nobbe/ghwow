@@ -158,7 +158,7 @@ func (w *window) addFoundAs(f app.Found, approved []string) {
 				w.rows = rows
 				w.showRows()
 			}
-		}, "Added " + f.Name() + " - type /reload in the game", true, nil
+		}, "Added " + f.Name() + " - type /reload in the game. It may have modules: open it under My addons and press Install modules", true, nil
 	})
 }
 

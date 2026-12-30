@@ -71,7 +71,16 @@ func (a *App) cmdAdd(ctx context.Context, args []string) error {
 		return err
 	}
 	p.Addons = append(p.Addons, entry)
-	return config.Save(a.Paths.Config, root)
+	err = config.Save(a.Paths.Config, root)
+	if err == nil {
+		a.modulesTip()
+	}
+	return err
+}
+
+// modulesTip tells, after something was installed, that addons can have modules of their own.
+func (a *App) modulesTip() {
+	fmt.Fprintln(a.Out, "tip: some addons have modules (BigWigs has boss modules): `ghwow modules FOLDER` finds the ones for an addon you installed")
 }
 
 func newEntry(repo, mode, branch, asset string, subdirs []string, allModules bool) (config.Addon, error) {

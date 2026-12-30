@@ -563,3 +563,53 @@ func TestInspectReadsWhatAPkgmetaSaysTheRootAddonIsCalled(t *testing.T) {
 		}
 	}
 }
+
+func TestSeveralWordsAreAlsoAskedOneByOneAndTheBestMatchComesFirst(t *testing.T) {
+	q := queries("bigwigs forever", nil, Query{Flavor: "forever"})
+	if j := strings.Join(q, "|"); !strings.Contains(j, "bigwigs in:name") || !strings.Contains(j, "forever in:name") {
+		t.Fatalf("each word is asked on its own: %q", q)
+	}
+	if j := strings.Join(queries("fish", nil, Query{}), "|"); strings.Count(j, "in:name") != 1 {
+		t.Fatalf("one word is asked once: %s", j)
+	}
+	f := &fake{repos: map[string][]github.Repo{
+		"bigwigs forever in:name": {repo("o/BigWigs_Forever", 1, "modules for forever")},
+		"bigwigs in:name":         {repo("BigWigsMods/BigWigs", 281, "boss warnings for wow")},
+		"forever in:name":         {repo("o/ElvUI-Forever", 700, "ElvUI port for forever")},
+	}}
+	s := &Searcher{Src: f}
+	hits, err := s.Find(context.Background(), Query{Terms: "bigwigs forever", Limit: 10, Flavor: "forever"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names(hits) != "o/BigWigs_Forever,o/ElvUI-Forever,BigWigsMods/BigWigs" {
+		t.Fatalf("more matching words first, then stars: %s", names(hits))
+	}
+}
+
+func TestFindModulesKeepsTheRepositoriesThatRequireTheAddon(t *testing.T) {
+	f := &fake{
+		code: []github.CodeHit{{Repo: "o/LittleWigs", Path: "LittleWigs/LittleWigs.toc"}, {Repo: "o/Mention", Path: "Mention.toc"},
+			{Repo: "o/Opt", Path: "Opt.toc"}},
+		details: map[string]github.Repo{"o/LittleWigs": repo("o/LittleWigs", 116), "o/Mention": repo("o/Mention", 900), "o/Opt": repo("o/Opt", 5)},
+		files: map[string]string{
+			"o/LittleWigs|LittleWigs/LittleWigs.toc": "## Interface: 16001\n## RequiredDeps: bigwigs\n",
+			"o/Mention|Mention.toc":                  "## Interface: 16001\n## Notes: works with BigWigs\n",
+			"o/Opt|Opt.toc":                          "## Interface: 16001\n## OptionalDeps: BigWigs\n",
+		},
+	}
+	s := &Searcher{Src: f}
+	hits, complete, err := s.FindModules(context.Background(), "BigWigs", Query{Interface: 16001})
+	if err != nil || !complete {
+		t.Fatalf("%v %v", complete, err)
+	}
+	if names(hits) != "o/LittleWigs" || len(hits[0].KnownTocs) != 1 {
+		t.Fatalf("only a required dependency counts: %s", names(hits))
+	}
+	if f.lastCode != "BigWigs 16001 extension:toc" {
+		t.Fatalf("%q", f.lastCode)
+	}
+	if hits, _, _ := s.FindModules(context.Background(), "bad name", Query{}); hits != nil {
+		t.Fatal("a name that is no folder is not searched for")
+	}
+}

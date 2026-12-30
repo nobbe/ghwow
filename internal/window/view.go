@@ -66,6 +66,7 @@ type window struct {
 	reinstalling  *reinstallAsk // what the reinstall dialog asks about
 	replacing     *replacing    // the addon the replace dialog asks about
 	matching      *matching     // what was found for an addon that is not from GitHub
+	modules       *moduleList   // the modules found for an installed addon
 	settings      app.Settings  // what the settings dialog shows
 	settingsOpen  bool
 	settingsErr   string
@@ -446,7 +447,8 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 				ui.OverlayItem(w.removeDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.reinstallDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.replaceDialog()).Fill(true).Modal(true),
-				ui.OverlayItem(w.matchDialog()).Fill(true).Modal(true)))
+				ui.OverlayItem(w.matchDialog()).Fill(true).Modal(true),
+				ui.OverlayItem(w.modulesDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
 }
@@ -504,7 +506,7 @@ func (w *window) rowEntry(r app.Row) entry {
 		e.extra = append(e.extra, "Not from GitHub, so ghwow cannot update it. Its settings are still kept in step between your clients that have it.")
 		e.action = ui.VBox(w.guessButton(r), w.removeLocalButton(r)).Spacing(8).CrossAlign(layout.CrossStart)
 	} else {
-		e.action = ui.HBox(w.removeButton(r), w.reinstallButton(r)).Spacing(8)
+		e.action = ui.HBox(w.removeButton(r), w.reinstallButton(r), w.modulesButton(r)).Spacing(8)
 	}
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {

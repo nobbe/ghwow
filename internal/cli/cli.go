@@ -85,6 +85,8 @@ commands:
   watch                   bring the addons up to date when Battle.net starts and send the settings up when the
                           game closes (the window does this too while it is open)
   search WORDS            find addons on GitHub for a client (--install 1,3 adds some of what it finds)
+  modules NAME            find addons that need the addon folder NAME, e.g. the modules of BigWigs
+                          (--install 1,3 adds some of what it finds)
   star REPO...            star addons you like on GitHub (unstar takes the star away)
   gui                     the window (what ghwow does when started without a command, if it can show one)
   check [names]           show what is new, change nothing (the default without a window)
@@ -154,6 +156,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdPrelaunch(ctx, rest)
 	case "search":
 		err = a.cmdSearch(ctx, rest)
+	case "modules":
+		err = a.cmdModules(ctx, rest)
 	case "star":
 		err = a.cmdStar(ctx, rest, true)
 	case "unstar":

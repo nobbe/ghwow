@@ -230,3 +230,69 @@ func TestInstallByNameAndCleanText(t *testing.T) {
 		t.Fatal(clean("a b\tc"))
 	}
 }
+
+// modulesFind is a GitHub whose code search finds a .toc that needs the addon Bee.
+type modulesFind struct {
+	*fakeFind
+	codeErr error
+	hits    []github.CodeHit
+}
+
+func (m *modulesFind) SearchCode(context.Context, string) ([]github.CodeHit, error) {
+	return m.hits, m.codeErr
+}
+func (m *modulesFind) GetRepo(_ context.Context, r string) (github.Repo, error) {
+	return github.Repo{FullName: r, Name: r[2:], DefaultBranch: "main", Stars: 11}, nil
+}
+func (m *modulesFind) RawFile(_ context.Context, _, _, _ string) ([]byte, error) {
+	return []byte("## Interface: 16001\n## Dependencies: Bee\n"), nil
+}
+
+func TestModulesListsWhatNeedsAnAddonAndInstallsPicks(t *testing.T) {
+	w, f, _ := searchWorld(t)
+	m := &modulesFind{fakeFind: f, hits: []github.CodeHit{{Repo: "o/found", Path: "Found/Found.toc"}}}
+	w.app.Search = m
+	w.must("modules", "Bee")
+	contains(t, w.out.String(), "o/found", "ok 16001")
+	w.must("modules", "Bee", "--install", "1")
+	if !w.exists(w.forever + "/Found") {
+		t.Fatalf("installed: %s | %s", w.out, w.errW)
+	}
+	contains(t, w.out.String(), "tip: some addons have modules")
+	m.hits = nil
+	w.must("modules", "Bee")
+	contains(t, w.out.String(), "no addons found that need Bee")
+	m.codeErr = errors.New("needs a login")
+	if code := w.run("modules", "Bee"); code == 0 {
+		t.Fatal("a search that fails is an error")
+	}
+	for _, args := range [][]string{{"modules"}, {"modules", "a", "b"}} {
+		if code := w.run(args...); code != 2 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+	}
+	w.app.Search = nil
+	if code := w.run("modules", "Bee"); code == 0 {
+		t.Fatal("no search in this program")
+	}
+}
+
+func TestModulesAnswerCutOffIsSaid(t *testing.T) {
+	w, f, _ := searchWorld(t)
+	var hits []github.CodeHit
+	for i := range github.CodePageSize {
+		hits = append(hits, github.CodeHit{Repo: "o/found", Path: "Found/" + strings.Repeat("x", i) + ".toc"})
+	}
+	w.app.Search = &modulesFind{fakeFind: f, hits: hits}
+	w.must("modules", "Bee")
+	contains(t, w.errW.String(), "cut off")
+}
+
+func TestAddSaysThatAddonsCanHaveModules(t *testing.T) {
+	w, _, _ := searchWorld(t)
+	if names := folderNames([]string{"", "A/B", "C"}); strings.Join(names, ",") != "(top folder),B,C" {
+		t.Fatalf("%v", names)
+	}
+	w.must("search", "fine", "--install", "1")
+	contains(t, w.out.String(), "tip: some addons have modules")
+}

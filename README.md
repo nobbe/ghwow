@@ -14,6 +14,7 @@ trademark of Blizzard Entertainment.*
 
 ## What it does
 
+- **Modules**: the *Install modules ...* button on an installed addon (or `ghwow modules BigWigs`) lists the addons whose .toc requires it, such as the boss modules of BigWigs.
 - **Find addons on GitHub** (the *Find addons* tab): search by name or topic, results ordered by
   stars, with a description, the author and the addon's icon. Star the ones you like.
 - **Install and update**: from the latest release, or from the default branch when there is none. Only
@@ -91,6 +92,7 @@ ghwow update [names]        update all, or the named
 ghwow add OWNER/REPO        add an addon and install it
 ghwow remove NAME           uninstall it and take it off the list
 ghwow search WORDS          find addons (--install 1,3 adds some of what it finds)
+ghwow modules FOLDER        find addons that need an installed addon, e.g. the modules of BigWigs
 ghwow star REPO...          star addons on GitHub (unstar takes it away)
 ghwow watch                 update when Battle.net starts; send the settings up when the game closes
 ghwow sync [pull|push|status|setup]

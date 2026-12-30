@@ -82,6 +82,12 @@ func (a *App) runSearch(ctx context.Context, root *config.Root, views []client.V
 	if err != nil {
 		return err
 	}
+	return a.showResults(ctx, root, views, infos, o, iface)
+}
+
+// showResults prints what a search found and installs the picks, if there are any.
+func (a *App) showResults(ctx context.Context, root *config.Root, views []client.View, infos []search.Info, o searchOptions, iface int) error {
+	v := views[0]
 	search.SortByStars(infos)
 	if len(infos) == 0 {
 		fmt.Fprintln(a.Out, "no repositories found")
@@ -180,13 +186,21 @@ func (a *App) printSearch(shown []search.Info, have []config.Addon, starred map[
 		}
 		fmt.Fprintf(a.Out, "%2d  %-38s %5d%s  %-10s %-8s %s%s\n", n+1, truncate(clean(i.Repo), 38), i.Stars, mark, ifaceLabel(i, iface), clean(i.Mode), truncate(clean(i.Desc), 60), flag)
 		if len(i.Subdirs) > 1 {
-			names := make([]string, len(i.Subdirs))
-			for k, d := range i.Subdirs {
-				names[k] = clean(d[strings.LastIndex(d, "/")+1:])
-			}
-			fmt.Fprintf(a.Out, "      modules for this client: %s\n", strings.Join(names, ", "))
+			fmt.Fprintf(a.Out, "      modules for this client: %s\n", strings.Join(folderNames(i.Subdirs), ", "))
 		}
 	}
+}
+
+// folderNames are the last parts of the folders' paths, as they are printed.
+func folderNames(dirs []string) []string {
+	names := make([]string, len(dirs))
+	for k, d := range dirs {
+		names[k] = clean(d[strings.LastIndex(d, "/")+1:])
+		if names[k] == "" {
+			names[k] = "(top folder)"
+		}
+	}
+	return names
 }
 
 func hasRepo(list []config.Addon, repo string) bool {
@@ -255,7 +269,11 @@ func (a *App) installPicks(ctx context.Context, root *config.Root, views []clien
 	if !changed {
 		return nil
 	}
-	return config.Save(a.Paths.Config, root)
+	err := config.Save(a.Paths.Config, root)
+	if err == nil {
+		a.modulesTip()
+	}
+	return err
 }
 
 // cmdStar stars (or, with on false, unstars) the repositories named. Starring shows on the user's
@@ -307,4 +325,62 @@ func starHint(err error) error {
 		return fmt.Errorf("%w (the login may not be allowed to star: a token needs the public_repo scope, or log in with `gh auth login`)", err)
 	}
 	return err
+}
+
+// cmdModules finds the addons that need an installed addon, such as the modules of BigWigs.
+func (a *App) cmdModules(ctx context.Context, args []string) error {
+	var c common
+	var o searchOptions
+	fs := a.newFlags("modules")
+	c.register(fs)
+	fs.BoolVar(&o.showAll, "show-all", false, "also list repositories with no addon for this client")
+	fs.BoolVar(&o.refresh, "refresh", false, "search again instead of using what was found lately")
+	fs.IntVar(&o.iface, "interface", 0, "look for this Interface number instead of the client's")
+	fs.StringVar(&o.install, "install", "", "add these results: numbers from the list, or owner/name (e.g. 1,3)")
+	words, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(words) != 1 {
+		return usagef("modules takes the folder name of one addon, e.g. `ghwow modules BigWigs`")
+	}
+	if a.Search == nil {
+		return errors.New("searching is not available in this program")
+	}
+	root, err := a.loadRoot()
+	if err != nil {
+		return err
+	}
+	views, err := chooseViews(root, a.selector(c), c.all)
+	if err != nil {
+		return err
+	}
+	if len(views) == 0 {
+		return usagef("no client matches")
+	}
+	v := views[0]
+	iface := o.iface
+	if iface == 0 {
+		if v.Err != nil {
+			return v.Err
+		}
+		iface = v.Interface
+	}
+	s := &search.Searcher{Src: a.Search, Say: func(m string) { fmt.Fprintln(a.Err, m) }}
+	if a.Paths.Cache != "" {
+		s.Cache = &cache.Store{Dir: a.Paths.Cache}
+	}
+	q := search.Query{Flavor: v.Flavor, Interface: iface, Fresh: o.refresh}
+	hits, complete, err := s.FindModules(ctx, words[0], q)
+	if err != nil {
+		return err
+	}
+	if len(hits) == 0 {
+		fmt.Fprintf(a.Out, "no addons found that need %s\n", clean(words[0]))
+		return nil
+	}
+	if !complete {
+		fmt.Fprintln(a.Err, "note: GitHub's answer was cut off, so some modules may be missing")
+	}
+	return a.showResults(ctx, root, views, s.InspectAll(ctx, hits, q, nil), o, iface)
 }
