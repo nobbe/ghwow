@@ -23,7 +23,7 @@ func takesLock(cmd string, args []string) bool {
 		return false
 	}
 	switch cmd {
-	case "update", "add", "remove", "sync":
+	case "update", "add", "remove", "remove-client", "sync":
 		return true
 	case "search", "modules": // it changes things only when asked to install what it finds
 		return slices.ContainsFunc(args, func(s string) bool { return strings.HasPrefix(strings.TrimLeft(s, "-"), "install") })

@@ -116,6 +116,40 @@ func hasGameBinary(clientDir string) bool {
 	return false
 }
 
+// uninstalled says whether the game was removed from the client's folder while files stayed behind.
+// Battle.net leaves Interface and WTF, and Config.wtf there would still give an Interface number.
+// Only a folder that shows it held a game counts (the install's .build.info, or the client's own
+// Config.wtf), so that an AddOns folder of another shape, or one made ahead of an install, does not.
+func uninstalled(addonsDir, flavor string) bool {
+	if flavor == "" {
+		return false
+	}
+	clientDir := filepath.Dir(filepath.Dir(filepath.Clean(addonsDir)))
+	if hasGameBinary(clientDir) || hasMacApp(clientDir) {
+		return false
+	}
+	for _, p := range []string{filepath.Join(filepath.Dir(clientDir), ".build.info"), filepath.Join(clientDir, "WTF", "Config.wtf")} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// hasMacApp reports whether the folder holds the game as macOS has it (World of Warcraft.app).
+func hasMacApp(clientDir string) bool {
+	apps, err := os.ReadDir(clientDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range apps {
+		if strings.HasPrefix(e.Name(), "World of Warcraft") && strings.HasSuffix(e.Name(), ".app") {
+			return true
+		}
+	}
+	return false
+}
+
 // withVersion keeps the rows that say which version they are.
 func withVersion(rows []map[string]string) []map[string]string {
 	var out []map[string]string

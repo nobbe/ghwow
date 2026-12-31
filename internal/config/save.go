@@ -35,7 +35,7 @@ func Marshal(r *Root) []byte {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	writeSync(&b, r.Sync)
-	for _, p := range r.Prefixes {
+	for _, p := range append(append([]*Prefix{}, r.Prefixes...), r.Idle...) {
 		line("[[prefix]]")
 		line("name = %s", quote(p.Name))
 		if p.SyncName != "" {

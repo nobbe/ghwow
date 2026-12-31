@@ -46,6 +46,10 @@ type plan struct {
 // sync. A file that changed on one side only goes the way of the change; one that exists on one
 // side only goes to the other; when both changed, the newer wins (the older is backed up, never
 // lost). Nothing is ever deleted.
+// Restore is a key in the base of the settings, not a file: it is set when a client is removed, and
+// makes the sync target win over a file that has not been agreed on since.
+const Restore = "!restore"
+
 func decide(local, remote map[string]file, base map[string]string) plan {
 	p := plan{agreed: map[string]string{}}
 	all := map[string]bool{}
@@ -80,6 +84,8 @@ func (p *plan) both(k string, l, r file, base map[string]string) {
 		p.pull = append(p.pull, k)
 	case hasBase && b == r.hash():
 		p.push = append(p.push, k)
+	case !hasBase && base[Restore] != "":
+		p.pull, p.remoteWon = append(p.pull, k), append(p.remoteWon, k)
 	case l.MTime >= r.MTime:
 		p.push, p.localWon = append(p.push, k), append(p.localWon, k)
 	default:

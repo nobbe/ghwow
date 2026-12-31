@@ -1,10 +1,14 @@
 package client
 
 import (
+	"errors"
 	"fmt"
 
 	"ghwow/internal/config"
 )
+
+// ErrUninstalled is in the Err of a view whose game has been removed from the computer.
+var ErrUninstalled = errors.New("the game is no longer installed there, so ghwow leaves the folder alone")
 
 // View is one configured client together with what is known about it.
 type View struct {
@@ -13,7 +17,7 @@ type View struct {
 	Info      Info
 	Interface int    // the config's override if there is one, else the detected number; 0 = unknown
 	Flavor    string // = Info.Flavor
-	// Err is set when the client cannot be worked on (no Interface number). It is kept on the view,
+	// Err is set when the client cannot be worked on (uninstalled, or no Interface number). It is kept on the view,
 	// not returned, so that a command over several clients can report this one and go on.
 	Err error
 }
@@ -26,7 +30,10 @@ func Resolve(ref config.ClientRef) View {
 	if ref.Client.Interface != nil {
 		v.Interface = *ref.Client.Interface
 	}
-	if v.Interface == 0 {
+	// an `interface = N` in the config says to work on the folder whatever is in it
+	if ref.Client.Interface == nil && uninstalled(ref.Client.AddonsDir, v.Flavor) {
+		v.Err = fmt.Errorf("%s: %w; if it is gone for good: ghwow remove-client %s", ref.Key(), ErrUninstalled, ref.Key())
+	} else if v.Interface == 0 {
 		v.Err = fmt.Errorf("%s: cannot detect the client's Interface number (not installed yet?); set `interface = N` on the client to override", ref.Key())
 	}
 	return v

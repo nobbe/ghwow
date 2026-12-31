@@ -62,6 +62,7 @@ type Client struct {
 	Flavor    string
 	Interface int
 	Err       string // why it cannot be worked on, "" if it can
+	Gone      bool   // the game is no longer installed there
 }
 
 // Clients lists every client of the config, usable or not.
@@ -80,6 +81,7 @@ func (s *Service) Clients() ([]Client, error) {
 			AddonsDir: v.AddonsDir, Flavor: v.Flavor, Interface: v.Interface}
 		if v.Err != nil {
 			out[i].Err = v.Err.Error()
+			out[i].Gone = errors.Is(v.Err, client.ErrUninstalled)
 		}
 	}
 	return out, nil

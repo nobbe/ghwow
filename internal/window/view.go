@@ -45,6 +45,7 @@ type window struct {
 	app      ui.App
 	svc      *app.Service
 	clients  []app.Client
+	dropping string // the client the remove dialog asks about, "" when it is closed
 	current  string
 	rows     []app.Row
 	filter   string
@@ -119,7 +120,9 @@ func (w *window) start() {
 	items := make([]wui.DropDownItem, len(clients))
 	for i, c := range clients {
 		items[i] = wui.DropDownItem{Text: c.Key, Disabled: c.Err != ""}
-		if c.Err != "" {
+		if c.Gone {
+			items[i].Text += "  (uninstalled)"
+		} else if c.Err != "" {
 			items[i].Text += "  (" + c.Err + ")"
 		}
 	}
@@ -366,7 +369,7 @@ func (w *window) content() ui.View {
 	if w.good {
 		msgStyle = modern.Success
 	}
-	return ui.VBox(append(w.versionLine(),
+	return ui.VBox(append(append(w.versionLine(), w.goneClients()...),
 		ui.HBox(
 			ui.Image(w.logo()).ContentSize(64, 64),
 			ui.VBox(ui.HBox(ui.Label("ghwow").Style("app-title"), ui.Label(w.ownVersion()).Style(modern.MutedText)).Spacing(8).CrossAlign(layout.CrossEnd), ui.Label(subtitle).Style(modern.MutedText)).Spacing(0).MainWeight(1),
@@ -448,7 +451,8 @@ func Run(ctx context.Context, svc *app.Service, args []string) error {
 				ui.OverlayItem(w.reinstallDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.replaceDialog()).Fill(true).Modal(true),
 				ui.OverlayItem(w.matchDialog()).Fill(true).Modal(true),
-				ui.OverlayItem(w.modulesDialog()).Fill(true).Modal(true)))
+				ui.OverlayItem(w.modulesDialog()).Fill(true).Modal(true),
+				ui.OverlayItem(w.clientDialog()).Fill(true).Modal(true)))
 		return ui.Root().StyleSheet(sheet(a.Settings(), *fontName, float32(*fontSize), !*light, *accent)).Windows(win)
 	})
 }

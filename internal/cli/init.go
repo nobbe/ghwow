@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"ghwow/internal/client"
 	"ghwow/internal/config"
 )
 
@@ -37,6 +38,9 @@ func (a *App) cmdInit(args []string) error {
 	if err := config.AddClient(root, prefix, cl); err != nil {
 		return err
 	}
+	if err := client.Forget(a.store(), prefix+"/"+cl.Name, dir); err != nil {
+		return err
+	}
 	if err := config.Save(a.Paths.Config, root); err != nil {
 		return err
 	}
@@ -53,6 +57,9 @@ func (a *App) rootForInit(force bool) (*config.Root, error) {
 	root, err := config.Load(a.Paths.Config)
 	if errors.Is(err, config.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 		return &config.Root{}, nil
+	}
+	if errors.Is(err, config.ErrEmpty) && root != nil {
+		return root, nil
 	}
 	return root, err
 }

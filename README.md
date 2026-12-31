@@ -26,6 +26,11 @@ trademark of Blizzard Entertainment.*
   used as it is.
 - **Several clients**: Wine/Lutris prefixes with one or more clients each (retail, classic, Forever...),
   each with its own list of addons.
+- **Uninstalled clients**: when the game has been removed from a client's folder but its `Interface` and
+  `WTF` are still there, ghwow says so and leaves the folder alone (an `interface = N` on the client
+  overrides that). Take it off with **Remove client** in the window or `ghwow remove-client
+  PREFIX/CLIENT`: no files are touched, the addon list and the synced settings are kept, and they come
+  back when the client is added again (the synced settings win over what a fresh game has written).
 - **Updates on their own**: when Battle.net starts (the window or `ghwow watch` is running, and/or a
   Lutris pre-launch hook), or when the window opens. Both can be turned off.
   Watching only happens while ghwow runs (the window, or `ghwow watch`). When a sync moves something
@@ -91,6 +96,7 @@ ghwow check                 what is new, changes nothing
 ghwow update [names]        update all, or the named
 ghwow add OWNER/REPO        add an addon and install it
 ghwow remove NAME           uninstall it and take it off the list
+ghwow remove-client KEY     take a client (PREFIX/CLIENT) out of the config, no files touched
 ghwow search WORDS          find addons (--install 1,3 adds some of what it finds)
 ghwow modules FOLDER        find addons that need an installed addon, e.g. the modules of BigWigs
 ghwow star REPO...          star addons on GitHub (unstar takes it away)

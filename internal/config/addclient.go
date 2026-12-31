@@ -22,6 +22,14 @@ func AddClient(root *Root, prefix string, cl *Client) error {
 		p.Clients = append(p.Clients, cl)
 		return nil
 	}
+	for i, p := range root.Idle {
+		if strings.EqualFold(p.Name, prefix) {
+			p.Clients = []*Client{cl}
+			root.Idle = append(root.Idle[:i], root.Idle[i+1:]...)
+			root.Prefixes = append(root.Prefixes, p)
+			return nil
+		}
+	}
 	root.Prefixes = append(root.Prefixes, &Prefix{Name: prefix, Clients: []*Client{cl}})
 	return nil
 }

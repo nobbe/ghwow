@@ -10,6 +10,9 @@ import (
 
 // Root is the whole config file.
 type Root struct {
+	// Idle are the prefixes whose last client was removed. They have no client, so nothing works on
+	// them; their addon lists are kept for when a client is added again.
+	Idle     []*Prefix
 	Sync     Sync
 	Prefixes []*Prefix
 }

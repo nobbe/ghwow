@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ghwow/internal/client"
 	"ghwow/internal/config"
 	"ghwow/internal/discover"
 	"ghwow/internal/lock"
+	"ghwow/internal/state"
 )
 
 // FoundClient is a WoW client that was found on this computer.
@@ -55,7 +57,10 @@ func (s *Service) AddClients(dirs []string) error {
 	defer unlock()
 	root, err := config.Load(s.Paths.Config)
 	if errors.Is(err, config.ErrNotFound) || errors.Is(err, os.ErrNotExist) || errors.Is(err, config.ErrEmpty) {
-		root, err = &config.Root{Sync: config.SyncOf(s.Paths.Config)}, nil
+		if root == nil {
+			root = &config.Root{Sync: config.SyncOf(s.Paths.Config)}
+		}
+		err = nil
 	}
 	if err != nil {
 		return err
@@ -71,6 +76,29 @@ func (s *Service) AddClients(dirs []string) error {
 		}
 		cl := &config.Client{Name: config.ClientName(dir), AddonsDir: dir}
 		if err := config.AddClient(root, config.PrefixName(dir), cl); err != nil {
+			return err
+		}
+	}
+	return s.saveAdded(root, dirs)
+}
+
+// RemoveClient takes a client out of the config (see client.Remove).
+func (s *Service) RemoveClient(key string) error {
+	unlock, err := lock.Take(context.Background(), filepath.Dir(s.Paths.State), updateWait)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return client.Remove(s.Paths.Config, state.New(s.Paths.State), key)
+}
+
+// saveAdded writes the config with the clients added to it. What is on record as installed for one
+// that was there before, and whose folders are gone, is forgotten first, so that it is installed again.
+func (s *Service) saveAdded(root *config.Root, dirs []string) error {
+	for _, d := range dirs {
+		dir := addonsDirOf(d)
+		key := config.PrefixName(dir) + "/" + config.ClientName(dir)
+		if err := client.Forget(state.New(s.Paths.State), key, dir); err != nil {
 			return err
 		}
 	}

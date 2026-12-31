@@ -32,7 +32,8 @@ func Load(path string) (*Root, error) {
 	}
 	root, err := Parse(data)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		// with ErrEmpty there can still be a root: the sync and the idle prefixes, to be kept
+		return root, fmt.Errorf("%s: %w", path, err)
 	}
 	return root, nil
 }
@@ -76,11 +77,18 @@ func Parse(data []byte) (*Root, error) {
 			return nil, errors.New("every [[prefix]] needs a unique name")
 		}
 		seen[strings.ToLower(p.Name)] = true
-		root.Prefixes = append(root.Prefixes, p)
+		if len(p.Clients) == 0 {
+			root.Idle = append(root.Idle, p)
+		} else {
+			root.Prefixes = append(root.Prefixes, p)
+		}
 	}
 	var err error
 	if root.Sync, err = parseSync(raw["sync"]); err != nil {
 		return nil, err
+	}
+	if len(root.Prefixes) == 0 {
+		return root, emptyError("no [[prefix]] has a [[prefix.client]]")
 	}
 	return root, nil
 }
@@ -110,10 +118,14 @@ func parsePrefix(v any) (*Prefix, error) {
 	if p.Lutris, err = parseLutris(t["lutris"]); err != nil {
 		return nil, fmt.Errorf("prefix %q: %w", name, err)
 	}
-	if p.Clients, err = parseClients(name, t["client"]); err != nil {
+	if p.Addons, err = parseAddons(name, t["addon"]); err != nil {
 		return nil, err
 	}
-	if p.Addons, err = parseAddons(name, t["addon"]); err != nil {
+	// without a client it has to have something worth keeping, else it is a mistake in the file
+	if items, _ := t["client"].([]any); len(items) == 0 && len(p.Addons) > 0 {
+		return p, nil
+	}
+	if p.Clients, err = parseClients(name, t["client"]); err != nil {
 		return nil, err
 	}
 	return p, nil

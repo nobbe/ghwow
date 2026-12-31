@@ -94,6 +94,8 @@ commands:
   verify [names]          look for files of installed addons that were changed or lost
   add REPO                add an addon and install it
   remove NAME             uninstall an addon and take it off the list
+  remove-client PREFIX/CLIENT
+                          take a client (a game that is gone) out of the config; no files are touched
   init --dir PATH         set up the config for a client
   auth login|status|logout
                           log in to GitHub in the browser without the gh tool (needed to star and to sync
@@ -142,6 +144,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		err = a.cmdAdd(ctx, rest)
 	case "remove":
 		err = a.cmdRemove(ctx, rest)
+	case "remove-client":
+		err = a.cmdRemoveClient(rest)
 	case "init":
 		err = a.cmdInit(rest)
 	case "auth":
