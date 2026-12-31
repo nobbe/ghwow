@@ -105,3 +105,30 @@ func TestModulesAsksOnlyAboutAnAddonFromGitHubWithFolders(t *testing.T) {
 		t.Fatalf("the shortest names, at most four: %v", got)
 	}
 }
+
+func TestModuleCountIsRememberedAndLeavesOutWhatIsInstalled(t *testing.T) {
+	e, m := modulesEnv(t)
+	e.s.Paths.Cache = t.TempDir()
+	row := Row{Repo: "o/b", Folders: []string{"Bee"}}
+	count := func() (int, error) { return e.s.ModuleCount(context.Background(), "p/forever", row) }
+
+	m.codeErr = &github.APIError{Status: 401}
+	if _, err := count(); err == nil || !strings.Contains(err.Error(), "logged in") {
+		t.Fatalf("a search that could not be made is not \"none\": %v", err)
+	}
+	m.codeErr = errors.New("boom")
+	if _, err := count(); err == nil {
+		t.Fatal("nor is a failed one")
+	}
+	m.codeErr = nil
+	if n, err := count(); err != nil || n != 1 { // o/new; o/a is on the list
+		t.Fatalf("%d %v", n, err)
+	}
+	m.codeErr = errors.New("not to be asked again")
+	if n, err := count(); err != nil || n != 1 {
+		t.Fatalf("remembered: %d %v", n, err)
+	}
+	if _, err := e.s.ModuleCount(context.Background(), "p/forever", Row{Repo: "o/b", Local: true}); err == nil {
+		t.Fatal("an addon that is not from GitHub")
+	}
+}

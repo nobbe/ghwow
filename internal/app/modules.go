@@ -3,9 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"ghwow/internal/cache"
 	"ghwow/internal/client"
@@ -26,27 +29,70 @@ type ModulesResult struct {
 	Complete bool // nothing was left out by GitHub or by a limit
 }
 
+// moduleClient is the client that the modules of the addon are asked for, if they can be asked for.
+func (s *Service) moduleClient(key string, r Row) (config.ClientRef, client.View, error) {
+	none := func(err error) (config.ClientRef, client.View, error) { return config.ClientRef{}, client.View{}, err }
+	if r.Local || len(r.Folders) == 0 {
+		return none(errors.New("only an addon from GitHub with installed folders is looked into"))
+	}
+	if s.Finder == nil {
+		return none(errNoFinder)
+	}
+	root, err := config.Load(s.Paths.Config)
+	if err != nil {
+		return none(err)
+	}
+	ref, err := s.clientRef(root, key)
+	if err != nil {
+		return none(err)
+	}
+	v := client.Resolve(ref)
+	return ref, v, v.Err
+}
+
+// moduleTTL is how long it is remembered which modules an addon has, or that it has none: GitHub
+// gives searching inside files a small quota.
+const moduleTTL = 7 * 24 * time.Hour
+
+// ModuleCount is how many modules of the addon are not on the list yet. What Modules found is
+// remembered for a week; a search that could not be made is not, and is an error.
+func (s *Service) ModuleCount(ctx context.Context, key string, r Row) (int, error) {
+	ref, v, err := s.moduleClient(key, r)
+	if err != nil {
+		return 0, err
+	}
+	var store *cache.Store
+	if s.Paths.Cache != "" {
+		store = &cache.Store{Dir: s.Paths.Cache}
+	}
+	id := fmt.Sprintf("%s|%d|%s|%s", v.Flavor, v.Interface, r.Repo, strings.Join(r.Folders, ","))
+	var repos []string
+	if !store.Get("modules", id, moduleTTL, &repos) {
+		res, err := s.Modules(ctx, key, r)
+		if err != nil {
+			return 0, err
+		}
+		if res.Note != "" && len(res.Found) == 0 {
+			return 0, errors.New(res.Note)
+		}
+		for _, f := range res.Found {
+			repos = append(repos, f.Repo)
+		}
+		_ = store.Put("modules", id, repos) // not remembered only means asked again
+	}
+	repos = slices.DeleteFunc(repos, func(repo string) bool {
+		return slices.ContainsFunc(ref.Prefix.Addons, func(a config.Addon) bool { return strings.EqualFold(a.Repo, repo) })
+	})
+	return len(repos), nil
+}
+
 // Modules looks on GitHub for the addons that need an installed addon: the boss modules of BigWigs,
 // the plugins of an addon. It finds them by the .toc files that list one of its folders as a
 // dependency (see search.FindModules). It only finds; adding one goes through AddFound.
 func (s *Service) Modules(ctx context.Context, key string, r Row) (ModulesResult, error) {
-	if r.Local || len(r.Folders) == 0 {
-		return ModulesResult{}, errors.New("only an addon from GitHub with installed folders is looked into")
-	}
-	if s.Finder == nil {
-		return ModulesResult{}, errNoFinder
-	}
-	root, err := config.Load(s.Paths.Config)
+	ref, v, err := s.moduleClient(key, r)
 	if err != nil {
 		return ModulesResult{}, err
-	}
-	ref, err := s.clientRef(root, key)
-	if err != nil {
-		return ModulesResult{}, err
-	}
-	v := client.Resolve(ref)
-	if v.Err != nil {
-		return ModulesResult{}, v.Err
 	}
 	sr := &search.Searcher{Src: s.Finder}
 	if s.Paths.Cache != "" {

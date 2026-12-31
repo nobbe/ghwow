@@ -14,7 +14,7 @@ trademark of Blizzard Entertainment.*
 
 ## What it does
 
-- **Modules**: the *Install modules ...* button on an installed addon (or `ghwow modules BigWigs`) lists the addons whose .toc requires it, such as the boss modules of BigWigs.
+- **Modules**: when you open an installed addon, ghwow looks whether other addons require it (such as the boss modules of BigWigs) and shows *Install modules (3) ...* only if there are some you do not have. The answer is remembered for a week, and the search needs a GitHub login. `ghwow modules BigWigs` does the same by hand.
 - **Find addons on GitHub** (the *Find addons* tab): search by name or topic, results ordered by
   stars, with a description, the author and the addon's icon. Star the ones you like.
 - **Install and update**: from the latest release, or from the default branch when there is none. Only

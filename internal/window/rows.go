@@ -143,6 +143,9 @@ func (w *window) openRow(group, id string, redraw func(ids ...string)) {
 	}
 	if !was {
 		w.opened[key] = true
+		if group == "my:" {
+			w.askModules(id)
+		}
 	}
 	redraw(changed...) // only those lines: the table keeps its place
 	w.app.RequestUpdate()

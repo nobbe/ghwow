@@ -78,6 +78,8 @@ type window struct {
 	logoImg       image.Image
 	choices       *gui.SliceListModel[wui.DropDownItem]
 	opened        map[string]bool // lines that are open: the whole text is shown
+	moduleCounts  map[string]int  // by moduleKey: the modules not installed yet, once looked up
+	moduleAsking  map[string]bool // by moduleKey: being looked up
 	pics          map[string]image.Image
 	stars         map[string]app.RepoStars // of the installed addons, when they are known
 	joined        bool                     // the sync was asked this session to join the list of another computer
@@ -91,7 +93,7 @@ type window struct {
 }
 
 func newWindow(svc *app.Service) *window {
-	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, pics: map[string]image.Image{},
+	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, moduleCounts: map[string]int{}, moduleAsking: map[string]bool{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
 		matched: map[string]bool{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
@@ -154,6 +156,7 @@ func (w *window) set(rows []app.Row, msg string, good bool) {
 	w.rows, w.message, w.good = rows, msg, good
 	w.showRows()
 	w.askStars()
+	w.askOpenModules()
 }
 
 // askStars looks up the stars of the addons that are shown without them, in the background. It

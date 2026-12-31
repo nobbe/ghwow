@@ -5,6 +5,9 @@ package window
 import (
 	"context"
 	"fmt"
+	"log"
+	"strings"
+	"time"
 
 	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/layout"
@@ -21,9 +24,52 @@ type moduleList struct {
 	res app.ModulesResult
 }
 
-// modulesButton looks on GitHub for the addons that need this one (the modules of BigWigs).
+// modulesButton shows the addons that need this one (the modules of BigWigs). There is none until
+// it is known that there are modules to install.
 func (w *window) modulesButton(r app.Row) ui.View {
-	return ui.Button("Install modules ...").Enabled(!w.busy && len(r.Folders) > 0).OnClick(func() { w.findModules(r) })
+	n := w.moduleCounts[w.moduleKey(r.Repo)]
+	if n == 0 {
+		return ui.HBox()
+	}
+	return ui.Button(fmt.Sprintf("Install modules (%d) ...", n)).Enabled(!w.busy).OnClick(func() { w.findModules(r) })
+}
+
+func (w *window) moduleKey(repo string) string { return w.current + "|" + repo }
+
+// askModules looks up in the background whether an opened addon has modules. It does not stop the
+// buttons, and what could not be looked up is asked again the next time the line is opened.
+func (w *window) askModules(repo string) {
+	r, ok := w.row(repo)
+	id := w.moduleKey(repo)
+	if !ok || r.Local || len(r.Folders) == 0 || w.moduleAsking[id] {
+		return
+	}
+	w.moduleAsking[id] = true
+	key := w.current
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		n, err := w.svc.ModuleCount(ctx, key, r)
+		w.app.Post(func() {
+			delete(w.moduleAsking, id)
+			if err != nil {
+				log.Printf("modules of %s: %v", repo, err)
+				return
+			}
+			w.moduleCounts[id] = n
+			w.redrawRows(repo)
+			w.app.RequestUpdate()
+		})
+	}()
+}
+
+// askOpenModules looks again at the open lines: something may have been installed or removed.
+func (w *window) askOpenModules() {
+	for key := range w.opened {
+		if repo, mine := strings.CutPrefix(key, "my:"); mine {
+			w.askModules(repo)
+		}
+	}
 }
 
 func (w *window) findModules(r app.Row) {
