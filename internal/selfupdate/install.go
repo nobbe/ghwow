@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"ghwow/internal/atomicfile"
@@ -202,8 +203,7 @@ func replace(exe string, bin []byte, goos string) error {
 		}
 		return nil
 	}
-	old := exe + ".old"
-	_ = os.Remove(old)
+	old := freeOldName(exe)
 	if err := os.Rename(exe, old); err != nil {
 		return hint(err)
 	}
@@ -214,8 +214,35 @@ func replace(exe string, bin []byte, goos string) error {
 	return nil
 }
 
-// CleanOld removes the old program that an upgrade on Windows left beside the new one.
-func CleanOld(exe string) { _ = os.Remove(exe + ".old") }
+// oldNames is how many old programs can be in use at once before an upgrade gives up.
+const oldNames = 10
+
+func oldName(exe string, i int) string {
+	if i == 0 {
+		return exe + ".old"
+	}
+	return exe + ".old" + strconv.Itoa(i)
+}
+
+// freeOldName is a name the running program can be moved to. An old program that still runs (a
+// window left open since the last upgrade) cannot be removed or renamed over, so the next name is
+// taken.
+func freeOldName(exe string) string {
+	for i := range oldNames {
+		name := oldName(exe, i)
+		if err := os.Remove(name); err == nil || errors.Is(err, os.ErrNotExist) {
+			return name
+		}
+	}
+	return oldName(exe, 0) // none is free: the rename fails and says why
+}
+
+// CleanOld removes the old programs that upgrades on Windows left beside the new one.
+func CleanOld(exe string) {
+	for i := range oldNames {
+		_ = os.Remove(oldName(exe, i))
+	}
+}
 
 // Path is the program that is running, with the links to it followed: it is what an upgrade
 // replaces (a link in ~/.local/bin keeps pointing at it).

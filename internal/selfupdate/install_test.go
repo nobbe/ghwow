@@ -121,6 +121,26 @@ func TestUpgradeOnWindowsKeepsTheOldOneAsOld(t *testing.T) {
 	CleanOld(filepath.Join(t.TempDir(), "nothing")) // nothing to clean: no fuss
 }
 
+// A directory with something in it stands in for an old program that still runs: it can be
+// neither removed nor renamed over.
+func TestUpgradeOnWindowsPassesAnOldProgramThatIsInUse(t *testing.T) {
+	rel, assets := release(t, "v0.2.1")
+	exe := program(t)
+	if err := os.MkdirAll(filepath.Join(exe+".old", "busy"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Upgrade(context.Background(), fake{rel: rel, assets: assets}, "v0.2.0", "windows", "amd64", exe); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, exe) != mz || read(t, exe+".old1") != "old program" {
+		t.Errorf("%q / %q", read(t, exe), read(t, exe+".old1"))
+	}
+	CleanOld(exe)
+	if _, err := os.Stat(exe + ".old1"); !os.IsNotExist(err) {
+		t.Error("the numbered old program was not cleaned away")
+	}
+}
+
 func TestUpgradeWhenThereIsNothingNewerChangesNothing(t *testing.T) {
 	rel, assets := release(t, "v0.2.1")
 	exe := program(t)
