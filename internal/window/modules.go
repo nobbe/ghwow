@@ -5,7 +5,6 @@ package window
 import (
 	"context"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -25,7 +24,8 @@ type moduleList struct {
 }
 
 // modulesButton shows the addons that need this one (the modules of BigWigs). There is none until
-// it is known that there are modules to install.
+// it is known that there are modules to install; when that could not be looked up, the open line
+// says why instead.
 func (w *window) modulesButton(r app.Row) ui.View {
 	n := w.moduleCounts[w.moduleKey(r.Repo)]
 	if n == 0 {
@@ -53,10 +53,12 @@ func (w *window) askModules(repo string) {
 		w.app.Post(func() {
 			delete(w.moduleAsking, id)
 			if err != nil {
-				log.Printf("modules of %s: %v", repo, err)
-				return
+				w.svc.Log.Printf("modules of %s: %v", repo, err)
+				w.moduleNotes[id], _, _ = strings.Cut(err.Error(), "\n")
+			} else {
+				delete(w.moduleNotes, id)
+				w.moduleCounts[id] = n
 			}
-			w.moduleCounts[id] = n
 			w.redrawRows(repo)
 			w.app.RequestUpdate()
 		})

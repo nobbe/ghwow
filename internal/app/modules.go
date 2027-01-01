@@ -13,6 +13,7 @@ import (
 	"ghwow/internal/cache"
 	"ghwow/internal/client"
 	"ghwow/internal/config"
+	"ghwow/internal/github"
 	"ghwow/internal/search"
 )
 
@@ -100,7 +101,7 @@ func (s *Service) Modules(ctx context.Context, key string, r Row) (ModulesResult
 	}
 	q := search.Query{Flavor: v.Flavor, Interface: v.Interface}
 	hits, whole, note, err := s.moduleHits(ctx, sr, r.Folders, q)
-	if err != nil || note == loginNote {
+	if err != nil || note == loginNote || note == limitNote {
 		return ModulesResult{Note: note}, err
 	}
 	out := s.moduleFound(ctx, sr.InspectAll(ctx, dedupe(hits), q, nil), r.Repo, ref.Prefix.Addons)
@@ -129,6 +130,16 @@ func (s *Service) moduleFound(ctx context.Context, infos []search.Info, own stri
 // loginNote is what is said when GitHub will not search inside files for a user who is not logged in.
 const loginNote = "GitHub only lets a logged in user search inside files, which this needs. Log in to GitHub (Settings, under Sync) and look again."
 
+// limitNote is what is said when GitHub's small quota for searching inside files is used up.
+const limitNote = "GitHub's limit for searching inside files is used up for the moment. Look again in a minute."
+
+// isLimited reports whether GitHub refused because too much was asked, which it answers with the
+// same status as a missing permission.
+func isLimited(err error) bool {
+	var ae *github.APIError
+	return errors.As(err, &ae) && ae.Limited
+}
+
 // moduleHits asks for what needs each of the folders. The bool says that nothing was left out; the note
 // says what could not be searched. It is an error only when no folder could be searched at all.
 func (s *Service) moduleHits(ctx context.Context, sr *search.Searcher, folders []string, q search.Query) ([]search.Hit, bool, string, error) {
@@ -145,6 +156,8 @@ func (s *Service) moduleHits(ctx context.Context, sr *search.Searcher, folders [
 		hits, whole = append(hits, got...), whole && ok
 	}
 	switch {
+	case worked == 0 && isLimited(firstErr):
+		return nil, false, limitNote, nil
 	case worked == 0 && (isStatus(firstErr, http.StatusUnauthorized) || isStatus(firstErr, http.StatusForbidden)):
 		return nil, false, loginNote, nil
 	case worked == 0 && firstErr != nil:

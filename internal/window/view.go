@@ -77,9 +77,10 @@ type window struct {
 	foundM        *foundModel
 	logoImg       image.Image
 	choices       *gui.SliceListModel[wui.DropDownItem]
-	opened        map[string]bool // lines that are open: the whole text is shown
-	moduleCounts  map[string]int  // by moduleKey: the modules not installed yet, once looked up
-	moduleAsking  map[string]bool // by moduleKey: being looked up
+	opened        map[string]bool   // lines that are open: the whole text is shown
+	moduleCounts  map[string]int    // by moduleKey: the modules not installed yet, once looked up
+	moduleAsking  map[string]bool   // by moduleKey: being looked up
+	moduleNotes   map[string]string // by moduleKey: why it could not be looked up
 	pics          map[string]image.Image
 	stars         map[string]app.RepoStars // of the installed addons, when they are known
 	joined        bool                     // the sync was asked this session to join the list of another computer
@@ -93,7 +94,7 @@ type window struct {
 }
 
 func newWindow(svc *app.Service) *window {
-	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, moduleCounts: map[string]int{}, moduleAsking: map[string]bool{}, pics: map[string]image.Image{},
+	w := &window{svc: svc, rowsM: &rowModel{gui.NewSliceListModel[app.Row](nil)}, foundM: newFoundModel(), opened: map[string]bool{}, moduleCounts: map[string]int{}, moduleAsking: map[string]bool{}, moduleNotes: map[string]string{}, pics: map[string]image.Image{},
 		stars:   map[string]app.RepoStars{},
 		matched: map[string]bool{},
 		choices: gui.NewSliceListModel[wui.DropDownItem](nil), message: "Loading"}
@@ -514,6 +515,9 @@ func (w *window) rowEntry(r app.Row) entry {
 		e.action = ui.VBox(w.guessButton(r), w.removeLocalButton(r)).Spacing(8).CrossAlign(layout.CrossStart)
 	} else {
 		e.action = ui.HBox(w.removeButton(r), w.reinstallButton(r), w.modulesButton(r)).Spacing(8)
+		if note := w.moduleNotes[w.moduleKey(r.Repo)]; note != "" {
+			e.extra = append(e.extra, "Modules: "+note)
+		}
 	}
 	e.extra = append(e.extra, versionLine(r.Version)...)
 	if f := joinFolders(r.Folders); f != "" {

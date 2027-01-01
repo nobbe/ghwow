@@ -57,6 +57,11 @@ func TestModulesSaysWhyItCouldNotSearch(t *testing.T) {
 	if err != nil || !strings.Contains(res.Note, "logged in") || len(res.Found) != 0 {
 		t.Fatalf("a missing login is told in words, not an error: %v %+v", err, res)
 	}
+	m.codeErr = &github.APIError{Status: 403, Limited: true}
+	res, err = e.s.Modules(context.Background(), "p/forever", Row{Repo: "o/b", Folders: []string{"Bee"}})
+	if err != nil || res.Note != limitNote {
+		t.Fatalf("a used up quota is not a missing login: %v %q", err, res.Note)
+	}
 	m.codeErr = errors.New("boom")
 	if _, err := e.s.Modules(context.Background(), "p/forever", Row{Repo: "o/b", Folders: []string{"Bee"}}); err == nil {
 		t.Fatal("another failure is an error when nothing could be searched")
